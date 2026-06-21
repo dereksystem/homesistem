@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #f3f4f6;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Respeita áreas seguras de aparelhos com notch. */
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0;
+}

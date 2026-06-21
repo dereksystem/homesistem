@@ -1,0 +1,11 @@
+# Versões validadas em Python 3.14. Para reproduzir o ambiente testado,
+# use estas versões fixas (ou >= se preferir acompanhar atualizações).
+fastapi==0.138.0
+uvicorn[standard]==0.49.0
+sqlalchemy==2.0.51
+pyodbc==5.3.0
+pydantic==2.13.4
+pydantic-settings==2.14.2
+python-jose[cryptography]==3.5.0
+bcrypt==5.0.0
+python-multipart==0.0.32

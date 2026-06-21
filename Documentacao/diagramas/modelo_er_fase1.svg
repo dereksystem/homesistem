@@ -1,0 +1,235 @@
+<svg viewBox="0 0 1060 880" width="1060" height="880" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, Arial, sans-serif">
+  <title>Diagrama ER — HomeCare Manager (Fase 1)</title>
+  <desc>Modelo entidade-relacionamento com 21 tabelas agrupadas em cinco domínios.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b6b6b"/>
+    </marker>
+    <style>
+      .tname { font-size: 11px; font-weight: 700; fill: #ffffff; }
+      .fld   { font-size: 9.5px; fill: #1a1a1a; }
+      .tag   { font-size: 8px; font-weight: 700; fill: #6b6b6b; }
+      .body  { fill: #ffffff; }
+      .conn  { fill: none; stroke: #6b6b6b; stroke-width: 1.1; opacity: .55; marker-end: url(#arrow); }
+      .conn-long { fill: none; stroke: #6b6b6b; stroke-width: 1.1; opacity: .35; stroke-dasharray: 4 3; marker-end: url(#arrow); }
+      .leg   { font-size: 10px; fill: #1a1a1a; }
+      .cap   { font-size: 13px; font-weight: 700; fill: #1a1a1a; }
+      .sub   { font-size: 10px; fill: #6b6b6b; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1060" height="880" fill="#ffffff"/>
+
+  <text x="24" y="26" class="cap">HomeCare Manager — Modelo ER (Fase 1)</text>
+  <text x="24" y="44" class="sub">21 tabelas · seta aponta para a tabela referenciada (lado "1" da relação) · linha tracejada = relação entre domínios distantes</text>
+
+  <!-- ===================== CONNECTORS ===================== -->
+  <path class="conn" d="M113,162 L113,150"/>
+  <path class="conn" d="M113,252 L113,266"/>
+  <path class="conn" d="M113,358 L113,346"/>
+  <path class="conn" d="M24,485 C8,485 8,305 22,305"/>
+  <path class="conn" d="M113,538 L113,524"/>
+  <path class="conn" d="M202,305 L234,305"/>
+  <path class="conn" d="M321,372 L321,344"/>
+  <path class="conn" d="M236,515 C224,515 224,305 234,305"/>
+  <path class="conn" d="M592,79 C612,79 610,178 622,182"/>
+  <path class="conn" d="M592,151 L622,196"/>
+  <path class="conn" d="M592,293 C612,293 612,214 622,210"/>
+  <path class="conn" d="M515,266 L515,252"/>
+  <path class="conn" d="M713,240 L713,270"/>
+  <path class="conn" d="M592,381 C610,381 612,310 622,308"/>
+  <path class="conn-long" d="M624,300 C520,360 470,410 406,415"/>
+  <path class="conn-long" d="M624,312 C520,470 470,512 406,512"/>
+  <path class="conn-long" d="M202,575 C430,690 560,300 624,222"/>
+  <path class="conn-long" d="M592,372 C700,300 760,170 834,160"/>
+  <path class="conn" d="M925,194 L925,210"/>
+  <path class="conn" d="M836,247 L804,200"/>
+  <path class="conn" d="M925,404 L925,420"/>
+  <path class="conn" d="M836,457 L804,310"/>
+  <path class="conn" d="M1014,367 C1030,367 1030,539 1016,539"/>
+  <path class="conn-long" d="M836,360 C560,800 240,800 60,346"/>
+  <path class="conn-long" d="M836,372 C560,720 360,520 238,322"/>
+
+  <!-- ===================== ENTITIES ===================== -->
+  <g>
+    <rect class="body" x="24" y="72" width="178" height="74" rx="6" stroke="#7F77DD" stroke-width="1.5"/>
+    <path d="M24,78 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#7F77DD"/>
+    <text x="33" y="87" class="tname">Usuario</text>
+    <text x="33" y="109" class="fld">usuId</text><text x="194" y="109" text-anchor="end" class="tag">PK</text>
+    <text x="33" y="124" class="fld">usuEmail · usuSenhaHash</text>
+    <text x="33" y="139" class="fld">usuPerfil</text>
+  </g>
+  <g>
+    <rect class="body" x="24" y="162" width="178" height="90" rx="6" stroke="#1D9E75" stroke-width="1.5"/>
+    <path d="M24,168 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#1D9E75"/>
+    <text x="33" y="177" class="tname">PacienteTecnico</text>
+    <text x="33" y="199" class="fld">ptcId</text><text x="194" y="199" text-anchor="end" class="tag">PK</text>
+    <text x="33" y="214" class="fld">ptcPacienteId</text><text x="194" y="214" text-anchor="end" class="tag">FK</text>
+    <text x="33" y="229" class="fld">ptcUsuarioId</text><text x="194" y="229" text-anchor="end" class="tag">FK</text>
+    <text x="33" y="244" class="fld">ptcPeriodo · ptcHorario</text>
+  </g>
+  <g>
+    <rect class="body" x="24" y="266" width="178" height="78" rx="6" stroke="#1D9E75" stroke-width="1.5"/>
+    <path d="M24,272 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#1D9E75"/>
+    <text x="33" y="281" class="tname">Paciente</text>
+    <text x="33" y="303" class="fld">pacId</text><text x="194" y="303" text-anchor="end" class="tag">PK</text>
+    <text x="33" y="318" class="fld">pacNome · pacDocumento</text>
+    <text x="33" y="333" class="fld">pacPeriodoInicio/Fim</text>
+  </g>
+  <g>
+    <rect class="body" x="24" y="358" width="178" height="74" rx="6" stroke="#1D9E75" stroke-width="1.5"/>
+    <path d="M24,364 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#1D9E75"/>
+    <text x="33" y="373" class="tname">Endereco</text>
+    <text x="33" y="395" class="fld">endId</text><text x="194" y="395" text-anchor="end" class="tag">PK</text>
+    <text x="33" y="410" class="fld">endPacienteId</text><text x="194" y="410" text-anchor="end" class="tag">FK</text>
+    <text x="33" y="425" class="fld">endTipo (PRINC/ENTREGA)</text>
+  </g>
+  <g>
+    <rect class="body" x="24" y="448" width="178" height="74" rx="6" stroke="#1D9E75" stroke-width="1.5"/>
+    <path d="M24,454 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#1D9E75"/>
+    <text x="33" y="463" class="tname">Receita</text>
+    <text x="33" y="485" class="fld">recId</text><text x="194" y="485" text-anchor="end" class="tag">PK</text>
+    <text x="33" y="500" class="fld">recPacienteId</text><text x="194" y="500" text-anchor="end" class="tag">FK</text>
+    <text x="33" y="515" class="fld">recPermanente · período</text>
+  </g>
+  <g>
+    <rect class="body" x="24" y="538" width="178" height="74" rx="6" stroke="#1D9E75" stroke-width="1.5"/>
+    <path d="M24,544 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#1D9E75"/>
+    <text x="33" y="553" class="tname">ReceitaItem</text>
+    <text x="33" y="575" class="fld">rciId</text><text x="194" y="575" text-anchor="end" class="tag">PK</text>
+    <text x="33" y="590" class="fld">rciReceitaId</text><text x="194" y="590" text-anchor="end" class="tag">FK</text>
+    <text x="33" y="605" class="fld">rciProdutoId</text><text x="194" y="605" text-anchor="end" class="tag">FK</text>
+  </g>
+  <g>
+    <rect class="body" x="236" y="266" width="170" height="78" rx="6" stroke="#D85A30" stroke-width="1.5"/>
+    <path d="M236,272 a6,6 0 0 1 6,-6 h158 a6,6 0 0 1 6,6 v16 h-170 z" fill="#D85A30"/>
+    <text x="245" y="281" class="tname">Local</text>
+    <text x="245" y="303" class="fld">locId</text><text x="398" y="303" text-anchor="end" class="tag">PK</text>
+    <text x="245" y="318" class="fld">locTipo (CENTRAL/SAT)</text>
+    <text x="245" y="333" class="fld">locPacienteId</text><text x="398" y="333" text-anchor="end" class="tag">FK</text>
+  </g>
+  <g>
+    <rect class="body" x="236" y="372" width="170" height="90" rx="6" stroke="#D85A30" stroke-width="1.5"/>
+    <path d="M236,378 a6,6 0 0 1 6,-6 h158 a6,6 0 0 1 6,6 v16 h-170 z" fill="#D85A30"/>
+    <text x="245" y="387" class="tname">EstoqueSaldo</text>
+    <text x="245" y="409" class="fld">estId</text><text x="398" y="409" text-anchor="end" class="tag">PK</text>
+    <text x="245" y="424" class="fld">estLocalId</text><text x="398" y="424" text-anchor="end" class="tag">FK</text>
+    <text x="245" y="439" class="fld">estLoteId</text><text x="398" y="439" text-anchor="end" class="tag">FK</text>
+    <text x="245" y="454" class="fld">estQuantidade</text>
+  </g>
+  <g>
+    <rect class="body" x="236" y="478" width="170" height="74" rx="6" stroke="#D85A30" stroke-width="1.5"/>
+    <path d="M236,484 a6,6 0 0 1 6,-6 h158 a6,6 0 0 1 6,6 v16 h-170 z" fill="#D85A30"/>
+    <text x="245" y="493" class="tname">Movimentacao</text>
+    <text x="245" y="515" class="fld">movId</text><text x="398" y="515" text-anchor="end" class="tag">PK</text>
+    <text x="245" y="530" class="fld">movTipo · movQuantidade</text>
+    <text x="245" y="545" class="fld">movLoteId</text><text x="398" y="545" text-anchor="end" class="tag">FK</text>
+  </g>
+  <g>
+    <rect class="body" x="440" y="48" width="150" height="58" rx="6" stroke="#378ADD" stroke-width="1.5"/>
+    <path d="M440,54 a6,6 0 0 1 6,-6 h138 a6,6 0 0 1 6,6 v16 h-150 z" fill="#378ADD"/>
+    <text x="449" y="63" class="tname">Unidade</text>
+    <text x="449" y="85" class="fld">uniId</text><text x="582" y="85" text-anchor="end" class="tag">PK</text>
+    <text x="449" y="100" class="fld">uniSigla · uniDescricao</text>
+  </g>
+  <g>
+    <rect class="body" x="440" y="120" width="150" height="58" rx="6" stroke="#378ADD" stroke-width="1.5"/>
+    <path d="M440,126 a6,6 0 0 1 6,-6 h138 a6,6 0 0 1 6,6 v16 h-150 z" fill="#378ADD"/>
+    <text x="449" y="135" class="tname">Fabricante</text>
+    <text x="449" y="157" class="fld">fabId</text><text x="582" y="157" text-anchor="end" class="tag">PK</text>
+    <text x="449" y="172" class="fld">fabNome</text>
+  </g>
+  <g>
+    <rect class="body" x="440" y="192" width="150" height="58" rx="6" stroke="#378ADD" stroke-width="1.5"/>
+    <path d="M440,198 a6,6 0 0 1 6,-6 h138 a6,6 0 0 1 6,6 v16 h-150 z" fill="#378ADD"/>
+    <text x="449" y="207" class="tname">Grupo</text>
+    <text x="449" y="229" class="fld">gruId</text><text x="582" y="229" text-anchor="end" class="tag">PK</text>
+    <text x="449" y="244" class="fld">gruNome</text>
+  </g>
+  <g>
+    <rect class="body" x="440" y="264" width="150" height="58" rx="6" stroke="#378ADD" stroke-width="1.5"/>
+    <path d="M440,270 a6,6 0 0 1 6,-6 h138 a6,6 0 0 1 6,6 v16 h-150 z" fill="#378ADD"/>
+    <text x="449" y="279" class="tname">Subgrupo</text>
+    <text x="449" y="301" class="fld">sgrId</text><text x="582" y="301" text-anchor="end" class="tag">PK</text>
+    <text x="449" y="316" class="fld">sgrGrupoId</text><text x="582" y="316" text-anchor="end" class="tag">FK</text>
+  </g>
+  <g>
+    <rect class="body" x="440" y="352" width="150" height="58" rx="6" stroke="#378ADD" stroke-width="1.5"/>
+    <path d="M440,358 a6,6 0 0 1 6,-6 h138 a6,6 0 0 1 6,6 v16 h-150 z" fill="#378ADD"/>
+    <text x="449" y="367" class="tname">Fornecedor</text>
+    <text x="449" y="389" class="fld">forId</text><text x="582" y="389" text-anchor="end" class="tag">PK</text>
+    <text x="449" y="404" class="fld">forNome · forCnpj</text>
+  </g>
+  <g>
+    <rect class="body" x="624" y="150" width="178" height="90" rx="6" stroke="#378ADD" stroke-width="1.5"/>
+    <path d="M624,156 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#378ADD"/>
+    <text x="633" y="165" class="tname">Produto</text>
+    <text x="633" y="187" class="fld">proId</text><text x="794" y="187" text-anchor="end" class="tag">PK</text>
+    <text x="633" y="202" class="fld">proEan · proTipo</text>
+    <text x="633" y="217" class="fld">proUnidadeId · proFabId</text><text x="794" y="217" text-anchor="end" class="tag">FK</text>
+    <text x="633" y="232" class="fld">proSubgrupoId</text><text x="794" y="232" text-anchor="end" class="tag">FK</text>
+  </g>
+  <g>
+    <rect class="body" x="624" y="270" width="178" height="74" rx="6" stroke="#378ADD" stroke-width="1.5"/>
+    <path d="M624,276 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#378ADD"/>
+    <text x="633" y="285" class="tname">Lote</text>
+    <text x="633" y="307" class="fld">lotId</text><text x="794" y="307" text-anchor="end" class="tag">PK</text>
+    <text x="633" y="322" class="fld">lotProdutoId · lotFornec</text><text x="794" y="322" text-anchor="end" class="tag">FK</text>
+    <text x="633" y="337" class="fld">lotNumero · lotValidade</text>
+  </g>
+  <g>
+    <rect class="body" x="836" y="120" width="178" height="74" rx="6" stroke="#D4537E" stroke-width="1.5"/>
+    <path d="M836,126 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#D4537E"/>
+    <text x="845" y="135" class="tname">PedidoCompra</text>
+    <text x="845" y="157" class="fld">pcoId</text><text x="1006" y="157" text-anchor="end" class="tag">PK</text>
+    <text x="845" y="172" class="fld">pcoFornecedorId</text><text x="1006" y="172" text-anchor="end" class="tag">FK</text>
+    <text x="845" y="187" class="fld">pcoStatus</text>
+  </g>
+  <g>
+    <rect class="body" x="836" y="210" width="178" height="74" rx="6" stroke="#D4537E" stroke-width="1.5"/>
+    <path d="M836,216 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#D4537E"/>
+    <text x="845" y="225" class="tname">PedidoCompraItem</text>
+    <text x="845" y="247" class="fld">pciId</text><text x="1006" y="247" text-anchor="end" class="tag">PK</text>
+    <text x="845" y="262" class="fld">pciPedidoCompraId</text><text x="1006" y="262" text-anchor="end" class="tag">FK</text>
+    <text x="845" y="277" class="fld">pciProdutoId · qtde</text><text x="1006" y="277" text-anchor="end" class="tag">FK</text>
+  </g>
+  <g>
+    <rect class="body" x="836" y="330" width="178" height="74" rx="6" stroke="#D4537E" stroke-width="1.5"/>
+    <path d="M836,336 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#D4537E"/>
+    <text x="845" y="345" class="tname">Requisicao</text>
+    <text x="845" y="367" class="fld">reqId</text><text x="1006" y="367" text-anchor="end" class="tag">PK</text>
+    <text x="845" y="382" class="fld">reqStatus · urgência</text>
+    <text x="845" y="397" class="fld">reqLocalDest · reqPaciente</text><text x="1006" y="397" text-anchor="end" class="tag">FK</text>
+  </g>
+  <g>
+    <rect class="body" x="836" y="420" width="178" height="74" rx="6" stroke="#D4537E" stroke-width="1.5"/>
+    <path d="M836,426 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#D4537E"/>
+    <text x="845" y="435" class="tname">RequisicaoItem</text>
+    <text x="845" y="457" class="fld">rqiId</text><text x="1006" y="457" text-anchor="end" class="tag">PK</text>
+    <text x="845" y="472" class="fld">rqiRequisicaoId · rqiLote</text><text x="1006" y="472" text-anchor="end" class="tag">FK</text>
+    <text x="845" y="487" class="fld">qtdeSolic/Atend · falta</text>
+  </g>
+  <g>
+    <rect class="body" x="836" y="510" width="178" height="58" rx="6" stroke="#D4537E" stroke-width="1.5"/>
+    <path d="M836,516 a6,6 0 0 1 6,-6 h166 a6,6 0 0 1 6,6 v16 h-178 z" fill="#D4537E"/>
+    <text x="845" y="525" class="tname">Alerta</text>
+    <text x="845" y="547" class="fld">aleId</text><text x="1006" y="547" text-anchor="end" class="tag">PK</text>
+    <text x="845" y="562" class="fld">aleRequisicaoId · tipo</text><text x="1006" y="562" text-anchor="end" class="tag">FK</text>
+  </g>
+
+  <!-- ===================== LEGEND ===================== -->
+  <g transform="translate(24,628)">
+    <rect x="0" y="0" width="430" height="232" rx="8" fill="#ffffff" stroke="#6b6b6b" stroke-opacity="0.3"/>
+    <text x="14" y="24" class="cap">Domínios</text>
+    <rect x="14" y="36" width="16" height="12" rx="3" fill="#7F77DD"/><text x="38" y="46" class="leg">Acesso (Usuario)</text>
+    <rect x="14" y="58" width="16" height="12" rx="3" fill="#1D9E75"/><text x="38" y="68" class="leg">Paciente e Receita</text>
+    <rect x="14" y="80" width="16" height="12" rx="3" fill="#D85A30"/><text x="38" y="90" class="leg">Estoque / Local / Movimentação</text>
+    <rect x="14" y="102" width="16" height="12" rx="3" fill="#378ADD"/><text x="38" y="112" class="leg">Produtos e apoio</text>
+    <rect x="14" y="124" width="16" height="12" rx="3" fill="#D4537E"/><text x="38" y="134" class="leg">Fluxos (Compra e Requisição)</text>
+    <text x="14" y="166" class="cap">Convenções</text>
+    <line x1="14" y1="180" x2="44" y2="180" class="conn"/><text x="52" y="184" class="leg">FK → tabela referenciada (lado "1")</text>
+    <line x1="14" y1="202" x2="44" y2="202" class="conn-long"/><text x="52" y="206" class="leg">FK entre domínios distantes</text>
+    <text x="14" y="226" class="tag">PK = chave primária · FK = chave estrangeira</text>
+  </g>
+</svg>

@@ -1,0 +1,277 @@
+"""Lógica de negócio de movimentação de estoque, incluindo o motor FEFO.
+
+Toda alteração de saldo passa por aqui: cada operação grava uma Movimentacao
+(livro-razão imutável) e atualiza o EstoqueSaldo materializado, de forma coerente.
+
+O chamador (router) é responsável pelo commit/rollback da sessão.
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from sqlalchemy.orm import Session
+
+from models.enums import TipoMovimentacao
+from models.estoque import EstoqueSaldo, Lote, Movimentacao
+from models.local import Local
+from models.produto import Produto
+
+
+class EstoqueError(Exception):
+    """Erro de regra de negócio de estoque (ex.: saldo insuficiente)."""
+
+
+def _dec(valor) -> Decimal:
+    """Normaliza qualquer número para Decimal com 3 casas (precisão do banco)."""
+    return Decimal(str(valor)).quantize(Decimal("0.001"))
+
+
+def _ajustar_saldo(db: Session, local_id: int, lote_id: int, delta: Decimal) -> EstoqueSaldo:
+    """Aplica `delta` (positivo ou negativo) ao saldo de (local, lote)."""
+    saldo = (
+        db.query(EstoqueSaldo)
+        .filter(EstoqueSaldo.estLocalId == local_id, EstoqueSaldo.estLoteId == lote_id)
+        .first()
+    )
+    if saldo is None:
+        if delta < 0:
+            raise EstoqueError("Não há saldo deste lote no local de origem.")
+        saldo = EstoqueSaldo(estLocalId=local_id, estLoteId=lote_id, estQuantidade=Decimal("0"))
+        db.add(saldo)
+        db.flush()
+
+    novo = _dec(saldo.estQuantidade) + delta
+    if novo < 0:
+        raise EstoqueError(
+            f"Saldo insuficiente (disponível {saldo.estQuantidade}, solicitado {-delta})."
+        )
+    saldo.estQuantidade = novo
+    return saldo
+
+
+# --------------------------------------------------------------------------- #
+# Operações por LOTE específico
+# --------------------------------------------------------------------------- #
+def registrar_entrada(
+    db: Session, *, lote_id: int, local_destino_id: int, quantidade, usuario_id: int,
+    obs=None, requisicao_id: int | None = None,
+) -> Movimentacao:
+    """Entrada de estoque (compra/NF-e/ajuste positivo) em um local."""
+    q = _dec(quantidade)
+    if q <= 0:
+        raise EstoqueError("Quantidade deve ser maior que zero.")
+    _ajustar_saldo(db, local_destino_id, lote_id, q)
+    mov = Movimentacao(
+        movTipo=TipoMovimentacao.ENTRADA.value,
+        movLoteId=lote_id,
+        movDestinoLocalId=local_destino_id,
+        movQuantidade=q,
+        movUsuarioId=usuario_id,
+        movObs=obs,
+        movRequisicaoId=requisicao_id,
+    )
+    db.add(mov)
+    return mov
+
+
+def registrar_saida(
+    db: Session, *, lote_id: int, local_origem_id: int, quantidade, usuario_id: int,
+    tipo: TipoMovimentacao = TipoMovimentacao.SAIDA, obs=None, requisicao_id: int | None = None,
+) -> Movimentacao:
+    """Saída de estoque de um lote específico (SAIDA ou BAIXA)."""
+    q = _dec(quantidade)
+    if q <= 0:
+        raise EstoqueError("Quantidade deve ser maior que zero.")
+    _ajustar_saldo(db, local_origem_id, lote_id, -q)
+    mov = Movimentacao(
+        movTipo=tipo.value,
+        movLoteId=lote_id,
+        movOrigemLocalId=local_origem_id,
+        movQuantidade=q,
+        movUsuarioId=usuario_id,
+        movObs=obs,
+        movRequisicaoId=requisicao_id,
+    )
+    db.add(mov)
+    return mov
+
+
+def registrar_transferencia(
+    db: Session, *, lote_id: int, local_origem_id: int, local_destino_id: int,
+    quantidade, usuario_id: int, obs=None, requisicao_id: int | None = None,
+) -> Movimentacao:
+    """Transferência de um lote entre locais (Farmácia -> Casa, p.ex.)."""
+    if local_origem_id == local_destino_id:
+        raise EstoqueError("Origem e destino não podem ser o mesmo local.")
+    q = _dec(quantidade)
+    if q <= 0:
+        raise EstoqueError("Quantidade deve ser maior que zero.")
+    _ajustar_saldo(db, local_origem_id, lote_id, -q)
+    _ajustar_saldo(db, local_destino_id, lote_id, q)
+    mov = Movimentacao(
+        movTipo=TipoMovimentacao.TRANSFERENCIA.value,
+        movLoteId=lote_id,
+        movOrigemLocalId=local_origem_id,
+        movDestinoLocalId=local_destino_id,
+        movQuantidade=q,
+        movUsuarioId=usuario_id,
+        movObs=obs,
+        movRequisicaoId=requisicao_id,
+    )
+    db.add(mov)
+    return mov
+
+
+def registrar_ajuste(
+    db: Session, *, lote_id: int, local_id: int, quantidade, usuario_id: int, obs=None
+) -> Movimentacao:
+    """Ajuste de inventário. `quantidade` positiva soma, negativa subtrai."""
+    q = _dec(quantidade)
+    if q == 0:
+        raise EstoqueError("Quantidade do ajuste não pode ser zero.")
+    saldo = _ajustar_saldo(db, local_id, lote_id, q)  # noqa: F841 (valida e aplica)
+    mov = Movimentacao(
+        movTipo=TipoMovimentacao.AJUSTE.value,
+        movLoteId=lote_id,
+        movOrigemLocalId=local_id if q < 0 else None,
+        movDestinoLocalId=local_id if q > 0 else None,
+        movQuantidade=abs(q),
+        movUsuarioId=usuario_id,
+        movObs=obs,
+    )
+    db.add(mov)
+    return mov
+
+
+# --------------------------------------------------------------------------- #
+# Motor FEFO — First Expire, First Out
+# --------------------------------------------------------------------------- #
+def _lotes_fefo(db: Session, local_id: int, produto_id: int):
+    """Lotes de um produto com saldo no local, ordenados por validade mais próxima."""
+    return (
+        db.query(EstoqueSaldo, Lote)
+        .join(Lote, Lote.lotId == EstoqueSaldo.estLoteId)
+        .filter(
+            EstoqueSaldo.estLocalId == local_id,
+            Lote.lotProdutoId == produto_id,
+            EstoqueSaldo.estQuantidade > 0,
+        )
+        .order_by(Lote.lotValidade.asc(), Lote.lotId.asc())
+        .all()
+    )
+
+
+def saida_fefo(
+    db: Session, *, produto_id: int, local_origem_id: int, quantidade, usuario_id: int,
+    tipo: TipoMovimentacao = TipoMovimentacao.SAIDA, local_destino_id: int | None = None,
+    obs=None, requisicao_id: int | None = None, parcial: bool = False,
+) -> tuple[list[Movimentacao], Decimal]:
+    """Consome `quantidade` de um produto priorizando os lotes que vencem antes.
+
+    Pode gerar várias movimentações (uma por lote consumido). Usado em SAIDA,
+    BAIXA e TRANSFERENCIA quando o pedido é por produto (não por lote específico).
+
+    Se `parcial` for True, atende até o saldo disponível (sem erro) — usado em
+    requisições, onde o restante vira "falta". Caso contrário, exige saldo total.
+
+    Retorna (movimentações, quantidade_atendida).
+    """
+    q_total = _dec(quantidade)
+    if q_total <= 0:
+        raise EstoqueError("Quantidade deve ser maior que zero.")
+
+    candidatos = _lotes_fefo(db, local_origem_id, produto_id)
+    disponivel = sum((_dec(s.estQuantidade) for s, _ in candidatos), Decimal("0"))
+    if not parcial and disponivel < q_total:
+        raise EstoqueError(
+            f"Saldo insuficiente do produto no local (disponível {disponivel}, solicitado {q_total})."
+        )
+
+    alvo = min(q_total, disponivel) if parcial else q_total
+    movimentacoes: list[Movimentacao] = []
+    restante = alvo
+    for saldo, lote in candidatos:
+        if restante <= 0:
+            break
+        consumir = min(_dec(saldo.estQuantidade), restante)
+        if tipo == TipoMovimentacao.TRANSFERENCIA:
+            if local_destino_id is None:
+                raise EstoqueError("Transferência exige local de destino.")
+            mov = registrar_transferencia(
+                db, lote_id=lote.lotId, local_origem_id=local_origem_id,
+                local_destino_id=local_destino_id, quantidade=consumir, usuario_id=usuario_id,
+                obs=obs, requisicao_id=requisicao_id,
+            )
+        else:
+            mov = registrar_saida(
+                db, lote_id=lote.lotId, local_origem_id=local_origem_id,
+                quantidade=consumir, usuario_id=usuario_id, tipo=tipo, obs=obs,
+                requisicao_id=requisicao_id,
+            )
+        movimentacoes.append(mov)
+        restante -= consumir
+    return movimentacoes, (alvo - restante)
+
+
+# --------------------------------------------------------------------------- #
+# Consultas
+# --------------------------------------------------------------------------- #
+def saldo_por_local(db: Session, local_id: int):
+    """Lista o saldo de um local com dados do lote e do produto."""
+    return (
+        db.query(EstoqueSaldo, Lote, Produto)
+        .join(Lote, Lote.lotId == EstoqueSaldo.estLoteId)
+        .join(Produto, Produto.proId == Lote.lotProdutoId)
+        .filter(EstoqueSaldo.estLocalId == local_id, EstoqueSaldo.estQuantidade > 0)
+        .order_by(Produto.proNome.asc(), Lote.lotValidade.asc())
+        .all()
+    )
+
+
+def alertas_validade(db: Session, dias: int = 30):
+    """Lotes com saldo > 0 que vencem em até `dias` dias (ou já vencidos)."""
+    limite = date.today() + timedelta(days=dias)
+    return (
+        db.query(EstoqueSaldo, Lote, Produto)
+        .join(Lote, Lote.lotId == EstoqueSaldo.estLoteId)
+        .join(Produto, Produto.proId == Lote.lotProdutoId)
+        .filter(EstoqueSaldo.estQuantidade > 0, Lote.lotValidade <= limite)
+        .order_by(Lote.lotValidade.asc())
+        .all()
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Casa do paciente (Local satélite) e baixa por administração
+# --------------------------------------------------------------------------- #
+def local_satelite_do_paciente(db: Session, paciente_id: int) -> Local:
+    """Retorna o almoxarifado satélite (Casa) ativo do paciente."""
+    casa = (
+        db.query(Local)
+        .filter(
+            Local.locTipo == "SATELITE",
+            Local.locPacienteId == paciente_id,
+            Local.locAtivo == True,  # noqa: E712 (BIT no SQL Server)
+        )
+        .first()
+    )
+    if casa is None:
+        raise EstoqueError("Paciente não possui Casa (almoxarifado satélite) cadastrada.")
+    return casa
+
+
+def baixa_administracao(
+    db: Session, *, paciente_id: int, produto_id: int, quantidade, usuario_id: int, obs=None
+) -> list[Movimentacao]:
+    """Baixa de estoque da Casa do paciente ao confirmar administração (BAIXA FEFO)."""
+    casa = local_satelite_do_paciente(db, paciente_id)
+    movs, _ = saida_fefo(
+        db,
+        produto_id=produto_id,
+        local_origem_id=casa.locId,
+        quantidade=quantidade,
+        usuario_id=usuario_id,
+        tipo=TipoMovimentacao.BAIXA,
+        obs=obs or "Baixa por administração",
+    )
+    return movs
