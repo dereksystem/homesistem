@@ -33,10 +33,18 @@ def test_dashboard_resumo(client, admin, criar):
         headers=admin,
         json={"paciente_id": pac, "itens": [{"produto_id": pid, "quantidade": 5}]},
     ).json()["reqId"]
+    client.post(f"/api/v1/requisicoes/{rid}/separar", headers=admin)
     client.post(f"/api/v1/requisicoes/{rid}/enviar", headers=admin)
 
+    # Após separar/enviar: estoque saiu da Central e está em trânsito (ainda não na Casa).
     resumo = client.get("/api/v1/dashboard/resumo", headers=admin).json()
-    assert resumo["itensFarmacia"] == 25  # 30 - 5 enviados
-    assert resumo["nasCasas"] == 5
+    assert resumo["itensFarmacia"] == 25  # 30 - 5 separados
+    assert resumo["nasCasas"] == 0        # em trânsito, ainda não recebido
     assert resumo["emTransito"] == 1
     assert resumo["numPacientes"] == 1
+
+    # Após confirmar o recebimento, entra na Casa.
+    client.post(f"/api/v1/requisicoes/{rid}/confirmar", headers=admin)
+    resumo2 = client.get("/api/v1/dashboard/resumo", headers=admin).json()
+    assert resumo2["nasCasas"] == 5
+    assert resumo2["emTransito"] == 0

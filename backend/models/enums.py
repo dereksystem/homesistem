@@ -34,6 +34,7 @@ class TipoMovimentacao(str, enum.Enum):
 
 class StatusRequisicao(str, enum.Enum):
     PEDIDO = "PEDIDO"
+    SEPARADO = "SEPARADO"
     ENVIADO = "ENVIADO"
     ENTREGUE = "ENTREGUE"
     CONFIRMADO = "CONFIRMADO"

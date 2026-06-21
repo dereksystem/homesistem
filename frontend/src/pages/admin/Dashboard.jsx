@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../../api/client.js";
 
 export default function Dashboard() {
@@ -46,11 +47,11 @@ export default function Dashboard() {
       {erro && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</div>}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-        <Card titulo="Itens na Farmácia" valor={resumo?.itensFarmacia} cor="text-brand-600" />
-        <Card titulo="Itens nas Casas" valor={resumo?.nasCasas} cor="text-indigo-600" />
-        <Card titulo="Em trânsito" valor={resumo?.emTransito} cor="text-blue-600" />
-        <Card titulo="Pacientes" valor={resumo?.numPacientes} cor="text-gray-700" />
-        <Card titulo="Requisições abertas" valor={resumo?.requisicoesAbertas} cor="text-amber-600" />
+        <Card titulo="Itens na Farmácia" valor={resumo?.itensFarmacia} cor="text-brand-600" to="/estoque" />
+        <Card titulo="Itens nas Casas" valor={resumo?.nasCasas} cor="text-indigo-600" to="/estoque" />
+        <Card titulo="Em trânsito" valor={resumo?.emTransito} cor="text-blue-600" to="/painel" />
+        <Card titulo="Pacientes" valor={resumo?.numPacientes} cor="text-gray-700" to="/cadastros/pacientes" />
+        <Card titulo="Requisições abertas" valor={resumo?.requisicoesAbertas} cor="text-amber-600" to="/painel" />
         <Card titulo="Alertas não lidos" valor={resumo?.alertasNaoLidos} cor="text-red-600" />
       </div>
 
@@ -99,13 +100,19 @@ export default function Dashboard() {
   );
 }
 
-function Card({ titulo, valor, cor }) {
-  return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm">
+function Card({ titulo, valor, cor, to }) {
+  const conteudo = (
+    <>
       <p className="text-sm text-gray-500">{titulo}</p>
       <p className={`mt-1 text-3xl font-bold ${cor}`}>
         {valor === undefined || valor === null ? "—" : valor}
       </p>
-    </div>
+    </>
+  );
+  const classe = "block rounded-2xl bg-white p-5 shadow-sm";
+  return to ? (
+    <Link to={to} className={`${classe} transition hover:shadow`}>{conteudo}</Link>
+  ) : (
+    <div className={classe}>{conteudo}</div>
   );
 }

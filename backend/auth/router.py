@@ -39,6 +39,13 @@ def login(
     if not usuario.usuAtivo:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Usuário inativo.")
 
+    # Audita o login bem-sucedido (com o usuário identificado).
+    from models.acesso import LogAtividade
+
+    db.add(LogAtividade(logUsuarioId=usuario.usuId, logMetodo="POST",
+                        logCaminho="/api/v1/auth/login", logStatus=200))
+    db.commit()
+
     token = criar_access_token(usuario.usuId, usuario.usuPerfil)
     return Token(
         access_token=token,

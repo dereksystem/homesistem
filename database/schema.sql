@@ -17,6 +17,7 @@ GO
 /* -----------------------------------------------------------------------------
    Limpeza (ordem inversa de dependência) — facilita reexecução em desenvolvimento
    ----------------------------------------------------------------------------- */
+IF OBJECT_ID('dbo.LogAtividade','U')     IS NOT NULL DROP TABLE dbo.LogAtividade;
 IF OBJECT_ID('dbo.Alerta','U')           IS NOT NULL DROP TABLE dbo.Alerta;
 IF OBJECT_ID('dbo.RequisicaoItem','U')   IS NOT NULL DROP TABLE dbo.RequisicaoItem;
 IF OBJECT_ID('dbo.Requisicao','U')       IS NOT NULL DROP TABLE dbo.Requisicao;
@@ -36,13 +37,23 @@ IF OBJECT_ID('dbo.Fabricante','U')       IS NOT NULL DROP TABLE dbo.Fabricante;
 IF OBJECT_ID('dbo.Unidade','U')          IS NOT NULL DROP TABLE dbo.Unidade;
 IF OBJECT_ID('dbo.Local','U')            IS NOT NULL DROP TABLE dbo.[Local];
 IF OBJECT_ID('dbo.Paciente','U')         IS NOT NULL DROP TABLE dbo.Paciente;
-IF OBJECT_ID('dbo.Fornecedor','U')       IS NOT NULL DROP TABLE dbo.Fornecedor;
 IF OBJECT_ID('dbo.Usuario','U')          IS NOT NULL DROP TABLE dbo.Usuario;
+IF OBJECT_ID('dbo.GrupoAcesso','U')      IS NOT NULL DROP TABLE dbo.GrupoAcesso;
+IF OBJECT_ID('dbo.Fornecedor','U')       IS NOT NULL DROP TABLE dbo.Fornecedor;
 GO
 
 /* =============================================================================
    NÚCLEO / ACESSO
    ============================================================================= */
+
+-- Grupo de acesso: módulos permitidos (CSV) para visibilidade de menu/funções.
+CREATE TABLE dbo.GrupoAcesso (
+    graId      INT IDENTITY(1,1) NOT NULL,
+    graNome    NVARCHAR(100)     NOT NULL,
+    graModulos NVARCHAR(500)     NULL,
+    CONSTRAINT PK_GrupoAcesso PRIMARY KEY (graId)
+);
+GO
 
 CREATE TABLE dbo.Usuario (
     usuId         INT IDENTITY(1,1) NOT NULL,
@@ -50,11 +61,26 @@ CREATE TABLE dbo.Usuario (
     usuEmail      NVARCHAR(150)     NOT NULL,
     usuSenhaHash  NVARCHAR(255)     NOT NULL,
     usuPerfil     VARCHAR(20)       NOT NULL,
+    usuGrupoId    INT               NULL,
     usuAtivo      BIT               NOT NULL CONSTRAINT DF_Usuario_Ativo DEFAULT (1),
     usuCriadoEm   DATETIME2(0)      NOT NULL CONSTRAINT DF_Usuario_CriadoEm DEFAULT (SYSDATETIME()),
     CONSTRAINT PK_Usuario       PRIMARY KEY (usuId),
     CONSTRAINT UQ_Usuario_Email UNIQUE (usuEmail),
+    CONSTRAINT FK_Usuario_Grupo FOREIGN KEY (usuGrupoId) REFERENCES dbo.GrupoAcesso(graId),
     CONSTRAINT CK_Usuario_Perfil CHECK (usuPerfil IN ('ADMINISTRADOR','FARMACEUTICO','ENFERMEIRO'))
+);
+GO
+
+-- Log de auditoria: toda ação de escrita registrada por middleware.
+CREATE TABLE dbo.LogAtividade (
+    logId        INT IDENTITY(1,1) NOT NULL,
+    logUsuarioId INT               NULL,
+    logMetodo    VARCHAR(10)       NOT NULL,
+    logCaminho   NVARCHAR(300)     NOT NULL,
+    logStatus    INT               NULL,
+    logDataHora  DATETIME2(0)      NOT NULL CONSTRAINT DF_Log_DataHora DEFAULT (SYSDATETIME()),
+    CONSTRAINT PK_LogAtividade        PRIMARY KEY (logId),
+    CONSTRAINT FK_LogAtividade_Usuario FOREIGN KEY (logUsuarioId) REFERENCES dbo.Usuario(usuId)
 );
 GO
 
@@ -233,6 +259,8 @@ CREATE TABLE dbo.ReceitaItem (
     rciDose       NVARCHAR(100)     NULL,   -- ex.: "500 mg"
     rciFrequencia NVARCHAR(100)     NULL,   -- ex.: "8/8h"
     rciPeriodo    NVARCHAR(100)     NULL,   -- ex.: "por 7 dias"
+    rciConsumoDiario DECIMAL(18,3)  NULL,   -- qtd/dia (base do estoque mínimo sugerido)
+    rciOrientacoes NVARCHAR(300)    NULL,   -- orientações de administração
     CONSTRAINT PK_ReceitaItem         PRIMARY KEY (rciId),
     CONSTRAINT FK_ReceitaItem_Receita FOREIGN KEY (rciReceitaId) REFERENCES dbo.Receita(recId),
     CONSTRAINT FK_ReceitaItem_Produto FOREIGN KEY (rciProdutoId) REFERENCES dbo.Produto(proId)
@@ -329,26 +357,27 @@ CREATE TABLE dbo.Requisicao (
     CONSTRAINT FK_Requisicao_Paciente     FOREIGN KEY (reqPacienteId)           REFERENCES dbo.Paciente(pacId),
     CONSTRAINT FK_Requisicao_Solicitante  FOREIGN KEY (reqUsuarioSolicitanteId) REFERENCES dbo.Usuario(usuId),
     CONSTRAINT CK_Requisicao_Status   CHECK (reqStatus IN
-        ('PEDIDO','ENVIADO','ENTREGUE','CONFIRMADO','CONFIRMADO_COM_FALTA','RECUSADO')),
+        ('PEDIDO','SEPARADO','ENVIADO','ENTREGUE','CONFIRMADO','CONFIRMADO_COM_FALTA','RECUSADO')),
     CONSTRAINT CK_Requisicao_Urgencia CHECK (reqNivelUrgencia IN ('PADRAO','RAPIDO','EMERGENCIA'))
 );
 GO
 
--- Item POR PRODUTO: o enfermeiro pede produto+quantidade; a farmácia escolhe os
--- lotes por FEFO no envio. Os lotes efetivamente movidos ficam em Movimentacao
--- (movRequisicaoId). rqiQtdeAtendida captura o que foi enviado (falta = solic - atend).
+-- Item POR PRODUTO. Modelo "em trânsito" com 3 quantidades:
+--   solicitada (enfermeiro) -> enviada (farmácia separa/FEFO) -> recebida (enfermeiro confere).
+-- O estoque só entra na Casa no recebimento. Lotes movidos ficam em Movimentacao (movRequisicaoId).
 CREATE TABLE dbo.RequisicaoItem (
     rqiId            INT IDENTITY(1,1) NOT NULL,
     rqiRequisicaoId  INT               NOT NULL,
     rqiProdutoId     INT               NOT NULL,
     rqiQtdeSolicitada DECIMAL(18,3)    NOT NULL,
-    rqiQtdeAtendida  DECIMAL(18,3)     NOT NULL CONSTRAINT DF_RequisicaoItem_Atendida DEFAULT (0),
-    -- Falta = solicitado - atendido (coluna calculada e persistida).
-    rqiFalta AS (rqiQtdeSolicitada - rqiQtdeAtendida) PERSISTED,
+    rqiQtdeEnviada   DECIMAL(18,3)     NOT NULL CONSTRAINT DF_RequisicaoItem_Enviada DEFAULT (0),
+    rqiQtdeRecebida  DECIMAL(18,3)     NOT NULL CONSTRAINT DF_RequisicaoItem_Recebida DEFAULT (0),
+    -- Falta para o paciente = solicitado - recebido (coluna calculada e persistida).
+    rqiFalta AS (rqiQtdeSolicitada - rqiQtdeRecebida) PERSISTED,
     CONSTRAINT PK_RequisicaoItem            PRIMARY KEY (rqiId),
     CONSTRAINT FK_RequisicaoItem_Requisicao FOREIGN KEY (rqiRequisicaoId) REFERENCES dbo.Requisicao(reqId),
     CONSTRAINT FK_RequisicaoItem_Produto    FOREIGN KEY (rqiProdutoId)    REFERENCES dbo.Produto(proId),
-    CONSTRAINT CK_RequisicaoItem_Qtde       CHECK (rqiQtdeSolicitada > 0 AND rqiQtdeAtendida >= 0)
+    CONSTRAINT CK_RequisicaoItem_Qtde       CHECK (rqiQtdeSolicitada > 0 AND rqiQtdeEnviada >= 0 AND rqiQtdeRecebida >= 0)
 );
 GO
 

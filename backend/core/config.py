@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     seed_admin_email: str = "admin@homecare.local"
     seed_admin_senha: str = "admin123"
 
+    # Estoque mínimo sugerido = consumo diário da receita x dias de cobertura.
+    dias_cobertura_estoque: int = 7
+
     @cached_property
     def database_url(self) -> str:
         """Monta a URL de conexão SQLAlchemy para o SQL Server via pyodbc."""

@@ -5,12 +5,17 @@ Rodar em desenvolvimento:
 Documentação interativa: http://localhost:8000/docs
 """
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
 
 from auth.dependencies import get_current_user
 from auth.router import router as auth_router
+from core.database import SessionLocal, get_db
+from core.security import decodificar_token, hash_senha, verificar_senha
+from models.acesso import LogAtividade
 from models.usuario import Usuario
+from schemas.usuario import MeUpdate, TrocaSenhaIn
 from routers import (
     alertas,
     apoio,
@@ -18,11 +23,14 @@ from routers import (
     dashboard,
     estoque,
     fornecedores,
+    grupos_acesso,
     locais,
+    logs,
     lotes,
     nfe,
     pacientes,
     produtos,
+    relatorios,
     requisicoes,
     usuarios,
     ws,
@@ -44,6 +52,40 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_METODOS_AUDITAVEIS = {"POST", "PUT", "DELETE", "PATCH"}
+
+
+@app.middleware("http")
+async def auditoria(request, call_next):
+    """Registra toda ação de escrita (quem, o quê, quando) na LogAtividade."""
+    response = await call_next(request)
+    try:
+        caminho = request.url.path
+        if (
+            request.method in _METODOS_AUDITAVEIS
+            and caminho.startswith("/api/v1")
+            and "/auth/" not in caminho  # login é registrado no router (com o usuário)
+        ):
+            usuario_id = None
+            cabecalho = request.headers.get("authorization", "")
+            if cabecalho.lower().startswith("bearer "):
+                try:
+                    usuario_id = int(decodificar_token(cabecalho[7:]).get("sub"))
+                except Exception:
+                    usuario_id = None
+            db = SessionLocal()
+            try:
+                db.add(LogAtividade(
+                    logUsuarioId=usuario_id, logMetodo=request.method,
+                    logCaminho=caminho[:300], logStatus=response.status_code,
+                ))
+                db.commit()
+            finally:
+                db.close()
+    except Exception:
+        pass  # auditoria nunca pode quebrar a requisição
+    return response
+
 # Todas as rotas de negócio sob /api/v1.
 api = APIRouter(prefix="/api/v1")
 api.include_router(auth_router)
@@ -60,18 +102,59 @@ api.include_router(requisicoes.router)
 api.include_router(alertas.router)
 api.include_router(dashboard.router)
 api.include_router(compras.router)
+api.include_router(relatorios.router)
+api.include_router(logs.router)
+api.include_router(grupos_acesso.router)
 api.include_router(ws.router)
 
 
-@api.get("/me", response_model=UsuarioAutenticado, tags=["Autenticação"])
-def quem_sou_eu(usuario: Usuario = Depends(get_current_user)):
-    """Retorna os dados do usuário autenticado (valida o token)."""
+_TODOS_MODULOS = ["painel", "cadastro", "estoque", "movimentacao", "relatorios", "configuracoes"]
+
+
+def _modulos_do_usuario(db: Session, usuario: Usuario) -> list[str]:
+    """Módulos do painel liberados: Administrador vê tudo; grupo define o resto."""
+    if usuario.usuPerfil == "ADMINISTRADOR":
+        return _TODOS_MODULOS
+    if usuario.usuGrupoId:
+        from models.acesso import GrupoAcesso
+
+        grupo = db.get(GrupoAcesso, usuario.usuGrupoId)
+        if grupo and grupo.graModulos:
+            return [m for m in grupo.graModulos.split(",") if m]
+    return _TODOS_MODULOS  # sem grupo: tudo visível (RBAC do backend ainda protege)
+
+
+def _autenticado(db: Session, usuario: Usuario) -> UsuarioAutenticado:
     return UsuarioAutenticado(
-        usuId=usuario.usuId,
-        usuNome=usuario.usuNome,
-        usuEmail=usuario.usuEmail,
-        perfil=usuario.usuPerfil,
+        usuId=usuario.usuId, usuNome=usuario.usuNome, usuEmail=usuario.usuEmail,
+        perfil=usuario.usuPerfil, modulos=_modulos_do_usuario(db, usuario),
     )
+
+
+@api.get("/me", response_model=UsuarioAutenticado, tags=["Autenticação"])
+def quem_sou_eu(db: Session = Depends(get_db), usuario: Usuario = Depends(get_current_user)):
+    """Retorna os dados do usuário autenticado (valida o token)."""
+    return _autenticado(db, usuario)
+
+
+@api.put("/me", response_model=UsuarioAutenticado, tags=["Autenticação"])
+def atualizar_perfil(dados: MeUpdate, db: Session = Depends(get_db),
+                     usuario: Usuario = Depends(get_current_user)):
+    """Autoatendimento: o próprio usuário edita seu nome (não o e-mail/perfil)."""
+    usuario.usuNome = dados.usuNome
+    db.commit()
+    db.refresh(usuario)
+    return _autenticado(db, usuario)
+
+
+@api.post("/me/senha", status_code=status.HTTP_204_NO_CONTENT, tags=["Autenticação"])
+def trocar_senha(dados: TrocaSenhaIn, db: Session = Depends(get_db),
+                 usuario: Usuario = Depends(get_current_user)):
+    """Autoatendimento: troca a própria senha (exige a senha atual)."""
+    if not verificar_senha(dados.senha_atual, usuario.usuSenhaHash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Senha atual incorreta.")
+    usuario.usuSenhaHash = hash_senha(dados.senha_nova)
+    db.commit()
 
 
 app.include_router(api)

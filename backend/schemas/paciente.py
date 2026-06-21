@@ -73,3 +73,46 @@ class TecnicoVinculoOut(BaseModel):
     ptcPacienteId: int
     ptcUsuarioId: int
     ptcHorario: str | None = None
+
+
+# ---- Receita ----
+class ReceitaItemIn(BaseModel):
+    produto_id: int
+    dose: str | None = None
+    frequencia: str | None = None
+    periodo: str | None = None
+    consumo_diario: float | None = None  # base do estoque mínimo
+    orientacoes: str | None = None
+
+
+class ReceitaCreate(BaseModel):
+    data: date | None = None
+    permanente: bool = False
+    periodo_inicio: date | None = None
+    periodo_fim: date | None = None
+    observacao: str | None = None
+    itens: list[ReceitaItemIn] = []
+
+
+class ReceitaItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    rciId: int
+    rciProdutoId: int
+    rciDose: str | None = None
+    rciFrequencia: str | None = None
+    rciPeriodo: str | None = None
+    rciConsumoDiario: float | None = None
+    rciOrientacoes: str | None = None
+
+
+class ReceitaOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    recId: int
+    recPacienteId: int
+    recData: date | None = None
+    recPermanente: bool
+    recPeriodoInicio: date | None = None
+    recPeriodoFim: date | None = None
+    recObservacao: str | None = None
+    recAtivo: bool
+    itens: list[ReceitaItemOut] = []

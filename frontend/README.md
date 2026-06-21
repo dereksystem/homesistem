@@ -71,7 +71,16 @@ lista as requisições com status coloridos e os botões do ciclo de vida
 ## Dois ambientes (mesmo app)
 
 Após o login, o app ramifica pelo **ambiente** (derivado do perfil):
-- **ENFERMEIRO** → shell mobile (Início, Scanner, Pedidos, Perfil).
+- **ENFERMEIRO** → app mobile **centrado no paciente**:
+  - **Seleção de paciente** (`/selecionar-paciente`): escolhe a quem vai atender;
+    auto-seleciona se houver apenas um vínculo (contexto em `patient/PatientContext`).
+  - **Home do paciente**: dados + pedidos em aberto + alertas de estoque baixo (`/resumo`).
+  - **Botão flutuante (FAB) + menu**: Estoque do paciente · Cadastro de receita ·
+    Pedido (realizar / receber / histórico) · Perfil. Telas em `src/pages/enfermeiro/`.
+  - **Estoque do paciente**: saldo na Casa por medicamento, lotes/validade (com
+    destaque de vencimento) e sinal de estoque abaixo do mínimo da receita.
+  - **Receber pedido item a item**: confere a quantidade recebida de cada medicamento;
+    total, parcial (com faltantes) ou recusa — sempre gerando alerta em falta/recusa.
 - **ADMINISTRADOR/FARMACEUTICO** → painel desktop (`components/DesktopLayout.jsx`)
   com sidebar e as telas em `src/pages/admin/`:
   - **Dashboard** — cards (farmácia, casas, em trânsito, pacientes…) + **alertas ao vivo (WebSocket)**.

@@ -44,9 +44,24 @@ pytest
 ```
 
 A suíte (`tests/`) cria um banco isolado **`HomeCare_Test`** na mesma instância a
-partir do `schema.sql`, roda os fluxos críticos (auth/RBAC, FEFO, máquina de estados
-da requisição, falta/recusa/estorno, baixa por administração, NF-e, pedido de compra,
-dashboard) e descarta o banco ao final. **20 testes.**
+partir do `schema.sql`, roda os fluxos críticos (auth/RBAC, FEFO, requisição em
+trânsito, recebimento item a item, falta/recusa/estorno, baixa, NF-e, pedido de
+compra, dashboard, receitas/estoque mínimo, autoatendimento) e descarta o banco ao
+final. **31 testes.**
+
+## Acesso do Enfermeiro (Fase A)
+
+- **Receitas** (`/pacientes/{id}/receitas`): cadastro com `consumo_diario` por item.
+- **Estoque mínimo pela receita** (`/pacientes/{id}/estoque-baixo`): mínimo sugerido
+  = `consumo diário × DIAS_COBERTURA_ESTOQUE` (padrão 7); marca `abaixo` e `sugestaoRepor`.
+- **Resumo da Home** (`/pacientes/{id}/resumo`): paciente + pedidos abertos + estoque baixo.
+- **Recebimento "em trânsito"**: no **envio** o estoque sai da Central e fica em trânsito;
+  só entra na Casa no **recebimento**. `POST /requisicoes/{id}/receber` recebe item a
+  item (`quantidade_recebida`); `/confirmar` recebe tudo que foi enviado. Falta/recusa
+  geram alerta. Item tem 3 quantidades: `rqiQtdeSolicitada/Enviada/Recebida`.
+- **Autoatendimento**: `PUT /me` (nome) e `POST /me/senha` (exige a senha atual).
+- **Dados de demonstração**: `python seed_demo.py` popula medicamentos, enfermeiros,
+  pacientes (com Casa), vínculos e receitas (idempotente).
 
 ## Documentação interativa
 

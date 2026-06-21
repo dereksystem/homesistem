@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from models.enums import Perfil
 
@@ -15,6 +15,7 @@ class UsuarioBase(BaseModel):
     usuNome: str
     usuEmail: str
     usuPerfil: Perfil
+    usuGrupoId: int | None = None
     usuAtivo: bool = True
 
 
@@ -26,6 +27,7 @@ class UsuarioUpdate(BaseModel):
     usuNome: str | None = None
     usuEmail: str | None = None
     usuPerfil: Perfil | None = None
+    usuGrupoId: int | None = None
     usuAtivo: bool | None = None
     senha: str | None = None
 
@@ -35,3 +37,15 @@ class UsuarioOut(UsuarioBase):
 
     usuId: int
     usuCriadoEm: datetime | None = None
+
+
+# ---- Autoatendimento (próprio usuário) ----
+class MeUpdate(BaseModel):
+    """O enfermeiro pode editar o próprio nome (não o e-mail/perfil)."""
+
+    usuNome: str
+
+
+class TrocaSenhaIn(BaseModel):
+    senha_atual: str
+    senha_nova: str = Field(min_length=4)

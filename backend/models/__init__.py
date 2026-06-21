@@ -4,6 +4,7 @@ Importa todos os modelos para que o metadata da Base os conheça
 (necessário para resolver relacionamentos por string e para create_all).
 """
 
+from .acesso import GrupoAcesso, LogAtividade
 from .alerta import Alerta
 from .compra import PedidoCompra, PedidoCompraItem
 from .estoque import EstoqueSaldo, Lote, Movimentacao
@@ -36,4 +37,6 @@ __all__ = [
     "Alerta",
     "PedidoCompra",
     "PedidoCompraItem",
+    "GrupoAcesso",
+    "LogAtividade",
 ]

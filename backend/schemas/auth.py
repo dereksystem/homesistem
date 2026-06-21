@@ -23,3 +23,4 @@ class UsuarioAutenticado(BaseModel):
     usuNome: str
     usuEmail: str
     perfil: Perfil
+    modulos: list[str] = []  # módulos do painel liberados (Grupos de Acesso)

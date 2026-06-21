@@ -9,12 +9,16 @@ O chamador (router) é responsável pelo commit/rollback da sessão.
 from datetime import date, timedelta
 from decimal import Decimal
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from core.config import settings
 from models.enums import TipoMovimentacao
 from models.estoque import EstoqueSaldo, Lote, Movimentacao
 from models.local import Local
+from models.paciente import Receita, ReceitaItem
 from models.produto import Produto
+from models.usuario import Usuario
 
 
 class EstoqueError(Exception):
@@ -275,3 +279,134 @@ def baixa_administracao(
         obs=obs or "Baixa por administração",
     )
     return movs
+
+
+# --------------------------------------------------------------------------- #
+# Estoque mínimo sugerido a partir da receita (consumo diário x dias de cobertura)
+# --------------------------------------------------------------------------- #
+def estoque_minimo_paciente(db: Session, paciente_id: int) -> list[dict]:
+    """Para cada produto receitado ao paciente, calcula o mínimo sugerido e o saldo na Casa.
+
+    minimo = soma(consumo diário das receitas ativas) x dias_cobertura_estoque.
+    Retorna também `abaixo` (saldo < mínimo) e `sugestaoRepor`.
+    """
+    casa = local_satelite_do_paciente(db, paciente_id)
+    dias = settings.dias_cobertura_estoque
+
+    consumos = (
+        db.query(
+            ReceitaItem.rciProdutoId,
+            func.sum(ReceitaItem.rciConsumoDiario).label("consumo"),
+        )
+        .join(Receita, Receita.recId == ReceitaItem.rciReceitaId)
+        .filter(
+            Receita.recPacienteId == paciente_id,
+            Receita.recAtivo == True,  # noqa: E712
+            ReceitaItem.rciConsumoDiario.isnot(None),
+        )
+        .group_by(ReceitaItem.rciProdutoId)
+        .all()
+    )
+
+    itens: list[dict] = []
+    for produto_id, consumo in consumos:
+        consumo_diario = _dec(consumo or 0)
+        if consumo_diario <= 0:
+            continue
+        minimo = consumo_diario * dias
+        saldo = _dec(
+            db.query(func.coalesce(func.sum(EstoqueSaldo.estQuantidade), 0))
+            .join(Lote, Lote.lotId == EstoqueSaldo.estLoteId)
+            .filter(EstoqueSaldo.estLocalId == casa.locId, Lote.lotProdutoId == produto_id)
+            .scalar()
+            or 0
+        )
+        produto = db.get(Produto, produto_id)
+        falta = minimo - saldo
+        itens.append(
+            {
+                "produtoId": produto_id,
+                "produtoNome": produto.proNome if produto else None,
+                "consumoDiario": float(consumo_diario),
+                "minimoSugerido": float(minimo),
+                "saldo": float(saldo),
+                "abaixo": saldo < minimo,
+                "sugestaoRepor": float(falta if falta > 0 else Decimal("0")),
+            }
+        )
+    itens.sort(key=lambda i: (not i["abaixo"], i["produtoNome"] or ""))
+    return itens
+
+
+def estoque_paciente(db: Session, paciente_id: int) -> dict:
+    """Estoque atual na Casa do paciente: por produto, com lotes/validade e o sinal
+    de estoque mínimo (da receita). Inclui produtos receitados sem saldo (total 0)."""
+    casa = local_satelite_do_paciente(db, paciente_id)
+    hoje = date.today()
+
+    por_produto: dict[int, dict] = {}
+    for saldo, lote, produto in saldo_por_local(db, casa.locId):
+        item = por_produto.setdefault(
+            produto.proId,
+            {"produtoId": produto.proId, "produtoNome": produto.proNome, "total": 0.0, "lotes": []},
+        )
+        q = float(saldo.estQuantidade)
+        item["total"] += q
+        item["lotes"].append(
+            {
+                "loteNumero": lote.lotNumero,
+                "validade": str(lote.lotValidade),
+                "quantidade": q,
+                "diasParaVencer": (lote.lotValidade - hoje).days,
+            }
+        )
+
+    # Cruza com o mínimo sugerido pela receita (e adiciona receitados sem saldo).
+    for minimo in estoque_minimo_paciente(db, paciente_id):
+        item = por_produto.get(minimo["produtoId"])
+        if item is None:
+            item = {
+                "produtoId": minimo["produtoId"], "produtoNome": minimo["produtoNome"],
+                "total": 0.0, "lotes": [],
+            }
+            por_produto[minimo["produtoId"]] = item
+        item["minimoSugerido"] = minimo["minimoSugerido"]
+        item["abaixo"] = minimo["abaixo"]
+
+    itens = []
+    for item in por_produto.values():
+        item.setdefault("minimoSugerido", None)
+        item.setdefault("abaixo", False)
+        item["lotes"].sort(key=lambda lote: lote["validade"])
+        itens.append(item)
+    itens.sort(key=lambda i: (not i["abaixo"], i["produtoNome"] or ""))
+    return {"casaId": casa.locId, "casaNome": casa.locNome, "itens": itens}
+
+
+def administracoes_paciente(db: Session, paciente_id: int, limite: int = 100) -> list[dict]:
+    """Histórico de administrações (baixas) na Casa do paciente."""
+    casa = local_satelite_do_paciente(db, paciente_id)
+    linhas = (
+        db.query(Movimentacao, Lote, Produto, Usuario)
+        .join(Lote, Lote.lotId == Movimentacao.movLoteId)
+        .join(Produto, Produto.proId == Lote.lotProdutoId)
+        .join(Usuario, Usuario.usuId == Movimentacao.movUsuarioId)
+        .filter(
+            Movimentacao.movTipo == TipoMovimentacao.BAIXA.value,
+            Movimentacao.movOrigemLocalId == casa.locId,
+        )
+        .order_by(Movimentacao.movDataHora.desc())
+        .limit(limite)
+        .all()
+    )
+    return [
+        {
+            "movId": mov.movId,
+            "produtoNome": prod.proNome,
+            "loteNumero": lote.lotNumero,
+            "quantidade": float(mov.movQuantidade),
+            "dataHora": str(mov.movDataHora),
+            "usuario": usuario.usuNome,
+        }
+        for mov, lote, prod, usuario in linhas
+    ]

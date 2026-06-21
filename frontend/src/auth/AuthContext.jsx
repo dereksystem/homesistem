@@ -35,7 +35,14 @@ export function AuthProvider({ children }) {
 
   function logout() {
     localStorage.removeItem("homecare_token");
+    localStorage.removeItem("homecare_paciente");
     setUsuario(null);
+  }
+
+  async function recarregarUsuario() {
+    const me = await api.get("/me");
+    setUsuario(me.data);
+    return me.data;
   }
 
   // Ambiente da interface, derivado do perfil (espelha o campo do backend).
@@ -46,7 +53,7 @@ export function AuthProvider({ children }) {
     : null;
 
   const valor = useMemo(
-    () => ({ usuario, ambiente, carregando, login, logout, autenticado: !!usuario }),
+    () => ({ usuario, ambiente, carregando, login, logout, recarregarUsuario, autenticado: !!usuario }),
     [usuario, ambiente, carregando]
   );
 

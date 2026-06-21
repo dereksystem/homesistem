@@ -32,7 +32,7 @@ ADMIN_SENHA = "admin123"
 # Ordem respeita as FKs (filhos antes dos pais). Local satélite e Paciente são
 # tratados à parte por dependerem de Movimentacao/Requisicao já apagadas.
 _LIMPAR = [
-    "Alerta", "Movimentacao", "RequisicaoItem", "Requisicao",
+    "LogAtividade", "Alerta", "Movimentacao", "RequisicaoItem", "Requisicao",
     "EstoqueSaldo", "PedidoCompraItem", "PedidoCompra", "Lote",
     "ReceitaItem", "Receita", "Endereco", "PacienteTecnico",
     "Produto", "Subgrupo", "Grupo", "Fabricante", "Fornecedor",
@@ -94,6 +94,12 @@ def _limpa_entre_testes():
     cur.execute("DELETE FROM [Local] WHERE locTipo='SATELITE'")  # após Requisicao/Movimentacao
     cur.execute("DELETE FROM Paciente")
     cur.execute("DELETE FROM Usuario WHERE usuEmail<>?", ADMIN_EMAIL)
+    # Restaura nome/senha/grupo do admin (testes de autoatendimento podem alterá-los).
+    cur.execute(
+        "UPDATE Usuario SET usuNome='Administrador', usuGrupoId=NULL, usuSenhaHash=? WHERE usuEmail=?",
+        hash_senha(ADMIN_SENHA), ADMIN_EMAIL,
+    )
+    cur.execute("DELETE FROM GrupoAcesso")  # após zerar usuGrupoId dos usuários
     cn.close()
 
 

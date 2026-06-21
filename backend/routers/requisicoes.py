@@ -14,6 +14,7 @@ from models.enums import NivelUrgencia, Perfil, StatusRequisicao
 from models.usuario import Usuario
 from schemas.requisicao import (
     AdministracaoIn,
+    RecebimentoIn,
     RecusaIn,
     RequisicaoCreate,
     RequisicaoOut,
@@ -110,10 +111,17 @@ def criar(dados: RequisicaoCreate, db: Session = Depends(get_db),
     return req
 
 
+@router.post("/{req_id}/separar", response_model=RequisicaoOut, dependencies=[Depends(_farmacia)])
+def separar(req_id: int, db: Session = Depends(get_db),
+            usuario: Usuario = Depends(get_current_user)):
+    """Farmácia confere/coleta por FEFO (PEDIDO -> SEPARADO); estoque vai a trânsito."""
+    return _tratar(db, lambda: requisicao_service.separar(db, req_id, usuario.usuId))
+
+
 @router.post("/{req_id}/enviar", response_model=RequisicaoOut, dependencies=[Depends(_farmacia)])
 def enviar(req_id: int, db: Session = Depends(get_db),
            usuario: Usuario = Depends(get_current_user)):
-    """Farmácia separa por FEFO e transfere para a Casa (PEDIDO -> ENVIADO)."""
+    """Despacha o pedido já separado (SEPARADO -> ENVIADO)."""
     return _tratar(db, lambda: requisicao_service.enviar(db, req_id, usuario.usuId))
 
 
@@ -124,9 +132,21 @@ def entregar(req_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{req_id}/confirmar", response_model=RequisicaoOut, dependencies=[Depends(_enfermeiro)])
-def confirmar(req_id: int, db: Session = Depends(get_db)):
-    """ENTREGUE -> CONFIRMADO ou CONFIRMADO_COM_FALTA (alerta à Coordenação)."""
-    req = _tratar(db, lambda: requisicao_service.confirmar(db, req_id))
+def confirmar(req_id: int, db: Session = Depends(get_db),
+              usuario: Usuario = Depends(get_current_user)):
+    """Confirmação simples: recebe tudo que foi enviado (credita a Casa)."""
+    req = _tratar(db, lambda: requisicao_service.confirmar(db, req_id, usuario.usuId))
+    if req.reqStatus == StatusRequisicao.CONFIRMADO_COM_FALTA.value:
+        _broadcast_ultimo_alerta(db, req.reqId)
+    return req
+
+
+@router.post("/{req_id}/receber", response_model=RequisicaoOut, dependencies=[Depends(_enfermeiro)])
+def receber(req_id: int, dados: RecebimentoIn, db: Session = Depends(get_db),
+            usuario: Usuario = Depends(get_current_user)):
+    """Recebimento item a item: credita a Casa com a quantidade recebida de cada produto."""
+    recebimentos = {i.produto_id: i.quantidade_recebida for i in dados.itens}
+    req = _tratar(db, lambda: requisicao_service.receber(db, req_id, recebimentos, usuario.usuId))
     if req.reqStatus == StatusRequisicao.CONFIRMADO_COM_FALTA.value:
         _broadcast_ultimo_alerta(db, req.reqId)
     return req

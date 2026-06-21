@@ -27,7 +27,7 @@ class Requisicao(Base):
 
 
 class RequisicaoItem(Base):
-    """Item por produto. rqiQtdeAtendida é preenchida no envio (FEFO)."""
+    """Item por produto. enviada = separado pela farmácia; recebida = conferido pelo enfermeiro."""
 
     __tablename__ = "RequisicaoItem"
 
@@ -35,11 +35,12 @@ class RequisicaoItem(Base):
     rqiRequisicaoId = Column(Integer, ForeignKey("Requisicao.reqId"), nullable=False)
     rqiProdutoId = Column(Integer, ForeignKey("Produto.proId"), nullable=False)
     rqiQtdeSolicitada = Column(Numeric(18, 3), nullable=False)
-    rqiQtdeAtendida = Column(Numeric(18, 3), nullable=False, default=0)
-    # Coluna calculada/persistida no banco (solicitada - atendida): só leitura.
+    rqiQtdeEnviada = Column(Numeric(18, 3), nullable=False, default=0)  # farmácia separa (FEFO)
+    rqiQtdeRecebida = Column(Numeric(18, 3), nullable=False, default=0)  # enfermeiro confere
+    # Falta para o paciente = solicitada - recebida (coluna calculada/persistida).
     rqiFalta = Column(
         Numeric(18, 3),
-        Computed("rqiQtdeSolicitada - rqiQtdeAtendida", persisted=True),
+        Computed("rqiQtdeSolicitada - rqiQtdeRecebida", persisted=True),
     )
 
     requisicao = relationship("Requisicao", back_populates="itens")

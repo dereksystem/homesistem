@@ -6,6 +6,7 @@ from sqlalchemy import (
     Date,
     ForeignKey,
     Integer,
+    Numeric,
     String,
     UniqueConstraint,
     text,
@@ -93,5 +94,7 @@ class ReceitaItem(Base):
     rciDose = Column(String(100), nullable=True)
     rciFrequencia = Column(String(100), nullable=True)
     rciPeriodo = Column(String(100), nullable=True)
+    rciConsumoDiario = Column(Numeric(18, 3), nullable=True)  # qtd/dia p/ estoque mínimo
+    rciOrientacoes = Column(String(300), nullable=True)
 
     receita = relationship("Receita", back_populates="itens")

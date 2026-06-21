@@ -4,6 +4,7 @@ import api from "../../api/client.js";
 // Colunas do kanban e os status que cada uma agrupa.
 const COLUNAS = [
   { titulo: "Novos pedidos", status: ["PEDIDO"], cor: "border-gray-300" },
+  { titulo: "Em separação", status: ["SEPARADO"], cor: "border-amber-300" },
   { titulo: "Em trânsito", status: ["ENVIADO"], cor: "border-blue-300" },
   { titulo: "Entregues", status: ["ENTREGUE"], cor: "border-indigo-300" },
   { titulo: "Concluídos", status: ["CONFIRMADO", "CONFIRMADO_COM_FALTA"], cor: "border-green-300" },
@@ -45,24 +46,32 @@ export default function Kanban() {
     carregar().catch(() => setErro("Falha ao carregar requisições."));
   }, []);
 
-  async function separar(id) {
+  async function acao(id, nome) {
     setErro("");
     try {
-      await api.post(`/requisicoes/${id}/enviar`);
+      await api.post(`/requisicoes/${id}/${nome}`);
       await carregar();
     } catch (e) {
-      setErro(e.response?.data?.detail || "Falha ao separar/enviar.");
+      setErro(e.response?.data?.detail || "Falha na operação.");
     }
   }
 
+  // Prioridade: emergência primeiro, depois rápido, depois padrão; e por ordem de solicitação.
+  const PESO = { EMERGENCIA: 0, RAPIDO: 1, PADRAO: 2 };
+  const ordenar = (lista) =>
+    [...lista].sort(
+      (a, b) => (PESO[a.reqNivelUrgencia] - PESO[b.reqNivelUrgencia]) || (a.reqId - b.reqId)
+    );
+
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold text-gray-800">Pedidos — Kanban</h1>
+      <h1 className="text-2xl font-bold text-gray-800">Painel de pedidos</h1>
+      <p className="text-sm text-gray-500">Emergências aparecem primeiro; os demais por ordem de solicitação.</p>
       {erro && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</div>}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
         {COLUNAS.map((col) => {
-          const cards = requisicoes.filter((r) => col.status.includes(r.reqStatus));
+          const cards = ordenar(requisicoes.filter((r) => col.status.includes(r.reqStatus)));
           return (
             <div key={col.titulo} className={`rounded-2xl border-t-4 bg-white p-3 shadow-sm ${col.cor}`}>
               <div className="mb-3 flex items-center justify-between">
@@ -78,7 +87,8 @@ export default function Kanban() {
                     req={req}
                     paciente={pacPorId[req.reqPacienteId]}
                     prodPorId={prodPorId}
-                    onSeparar={() => separar(req.reqId)}
+                    onSeparar={() => acao(req.reqId, "separar")}
+                    onEnviar={() => acao(req.reqId, "enviar")}
                   />
                 ))}
                 {cards.length === 0 && <p className="text-xs text-gray-400">Vazio</p>}
@@ -91,7 +101,7 @@ export default function Kanban() {
   );
 }
 
-function CardReq({ req, paciente, prodPorId, onSeparar }) {
+function CardReq({ req, paciente, prodPorId, onSeparar, onEnviar }) {
   return (
     <div className="rounded-xl border border-gray-200 p-3">
       <div className="mb-1 flex items-center justify-between">
@@ -106,7 +116,7 @@ function CardReq({ req, paciente, prodPorId, onSeparar }) {
           <li key={it.rqiId} className="flex justify-between">
             <span className="truncate">{prodPorId[it.rqiProdutoId] || `Prod ${it.rqiProdutoId}`}</span>
             <span className="ml-2 shrink-0">
-              {it.rqiQtdeAtendida > 0 ? `${it.rqiQtdeAtendida}/` : ""}
+              {it.rqiQtdeEnviada > 0 ? `${it.rqiQtdeEnviada}/` : ""}
               {it.rqiQtdeSolicitada}
               {it.rqiFalta > 0 && <span className="text-amber-600"> (−{it.rqiFalta})</span>}
             </span>
@@ -114,11 +124,15 @@ function CardReq({ req, paciente, prodPorId, onSeparar }) {
         ))}
       </ul>
       {req.reqStatus === "PEDIDO" && (
-        <button
-          onClick={onSeparar}
-          className="w-full rounded-lg bg-brand-600 py-1.5 text-xs font-semibold text-white"
-        >
-          Separar e enviar (FEFO)
+        <button onClick={onSeparar}
+                className="w-full rounded-lg bg-amber-600 py-1.5 text-xs font-semibold text-white">
+          Separar (conferir/FEFO)
+        </button>
+      )}
+      {req.reqStatus === "SEPARADO" && (
+        <button onClick={onEnviar}
+                className="w-full rounded-lg bg-brand-600 py-1.5 text-xs font-semibold text-white">
+          Liberar para envio
         </button>
       )}
     </div>
