@@ -72,11 +72,12 @@ export default function CadastroUsuarios() {
       <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-gray-500">
-            <tr><th className="px-4 py-2">Nome</th><th className="px-4 py-2">E-mail</th><th className="px-4 py-2">Perfil</th><th className="px-4 py-2">Ativo</th></tr>
+            <tr><th className="px-4 py-2">ID (login)</th><th className="px-4 py-2">Nome</th><th className="px-4 py-2">E-mail</th><th className="px-4 py-2">Perfil</th><th className="px-4 py-2">Ativo</th></tr>
           </thead>
           <tbody>
             {usuarios.map((u) => (
               <tr key={u.usuId} className="border-t border-gray-100">
+                <td className="px-4 py-2 font-semibold text-slate-700">{u.usuId}</td>
                 <td className="px-4 py-2 text-gray-800">{u.usuNome}</td>
                 <td className="px-4 py-2 text-gray-600">{u.usuEmail}</td>
                 <td className="px-4 py-2 text-gray-600">{PERFIL_ROTULO[u.usuPerfil] || u.usuPerfil}</td>

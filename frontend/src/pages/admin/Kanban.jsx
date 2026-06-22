@@ -126,7 +126,7 @@ function CardReq({ req, paciente, prodPorId, onSeparar, onEnviar }) {
       {req.reqStatus === "PEDIDO" && (
         <button onClick={onSeparar}
                 className="w-full rounded-lg bg-amber-600 py-1.5 text-xs font-semibold text-white">
-          Separar (conferir/FEFO)
+          Separar (por validade)
         </button>
       )}
       {req.reqStatus === "SEPARADO" && (

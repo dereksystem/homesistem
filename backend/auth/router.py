@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from core.database import get_db
@@ -25,15 +26,20 @@ def login(
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ) -> Token:
-    """Autentica por e-mail/senha e devolve o token JWT + ambiente de destino.
+    """Autentica por **ID** (ou e-mail) + senha e devolve o token JWT + ambiente.
 
-    O campo 'username' do formulário OAuth2 recebe o e-mail do usuário.
+    O campo 'username' do formulário OAuth2 aceita o ID do usuário ou o e-mail.
+    O e-mail permanece cadastrado para futura recuperação de senha.
     """
-    usuario = db.query(Usuario).filter(Usuario.usuEmail == form.username).first()
+    identificador = form.username.strip()
+    condicoes = [Usuario.usuEmail == identificador]
+    if identificador.isdigit():
+        condicoes.append(Usuario.usuId == int(identificador))
+    usuario = db.query(Usuario).filter(or_(*condicoes)).first()
     if usuario is None or not verificar_senha(form.password, usuario.usuSenhaHash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="E-mail ou senha incorretos.",
+            detail="ID/e-mail ou senha incorretos.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     if not usuario.usuAtivo:

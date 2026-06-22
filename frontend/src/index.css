@@ -10,8 +10,37 @@ body,
 
 body {
   margin: 0;
-  background: #f3f4f6;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #f1f5f9; /* slate-100 */
+  color: #0f172a; /* slate-900 */
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   /* Respeita áreas seguras de aparelhos com notch. */
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl bg-white shadow-soft ring-1 ring-slate-200/70;
+  }
+  .card-hover {
+    @apply transition duration-200 hover:-translate-y-0.5 hover:shadow-card;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5
+      font-semibold text-white shadow-glow transition hover:bg-brand-700
+      active:scale-[0.98] disabled:opacity-60 disabled:shadow-none;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200
+      bg-white px-4 py-2.5 font-semibold text-slate-600 transition hover:bg-slate-50;
+  }
+  .input {
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800
+      outline-none transition placeholder:text-slate-400 focus:border-brand-500
+      focus:ring-2 focus:ring-brand-500/20;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-slate-600;
+  }
 }

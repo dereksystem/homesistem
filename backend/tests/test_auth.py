@@ -13,6 +13,17 @@ def test_login_ok(client):
     assert corpo["access_token"]
 
 
+def test_login_por_id(client, admin):
+    # Login pelo ID do usuário (além do e-mail). E-mail segue válido para login/recuperação.
+    uid = client.get("/api/v1/me", headers=admin).json()["usuId"]
+    r = client.post("/api/v1/auth/login", data={"username": str(uid), "password": "admin123"})
+    assert r.status_code == 200
+    assert r.json()["perfil"] == "ADMINISTRADOR"
+    # Nome NÃO é mais um identificador de login.
+    assert client.post("/api/v1/auth/login",
+                       data={"username": "Administrador", "password": "admin123"}).status_code == 401
+
+
 def test_login_senha_errada(client):
     r = client.post(
         "/api/v1/auth/login",

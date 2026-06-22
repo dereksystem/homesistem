@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { HeartPulse, Loader2, Lock, Mail } from "lucide-react";
 import { useAuth } from "../auth/AuthContext.jsx";
 
 export default function Login() {
@@ -17,58 +18,57 @@ export default function Login() {
     setEnviando(true);
     try {
       await login(email, senha);
-      const destino = location.state?.from?.pathname || "/";
-      navigate(destino, { replace: true });
+      navigate(location.state?.from?.pathname || "/", { replace: true });
     } catch (err) {
-      setErro(
-        err.response?.data?.detail || "Não foi possível entrar. Verifique e-mail e senha."
-      );
+      setErro(err.response?.data?.detail || "Não foi possível entrar. Verifique e-mail e senha.");
     } finally {
       setEnviando(false);
     }
   }
 
   return (
-    <div className="flex h-full items-center justify-center bg-brand-600 p-6">
+    <div className="relative flex h-full items-center justify-center overflow-hidden bg-slate-900 p-6">
+      {/* Fundo com gradiente e brilhos */}
+      <div className="absolute inset-0 bg-gradient-to-br from-brand-700 via-brand-800 to-slate-900" />
+      <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-brand-400/30 blur-3xl" />
+      <div className="absolute -bottom-32 -right-16 h-80 w-80 rounded-full bg-emerald-400/20 blur-3xl" />
+
       <form
         onSubmit={aoEnviar}
-        className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-lg"
+        className="relative z-10 w-full max-w-sm rounded-3xl border border-white/15 bg-white/95 p-7 shadow-2xl backdrop-blur"
       >
-        <h1 className="mb-1 text-2xl font-bold text-brand-700">HomeCare</h1>
-        <p className="mb-6 text-sm text-gray-500">Acesse sua conta</p>
+        <div className="mb-6 flex flex-col items-center text-center">
+          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-glow">
+            <HeartPulse size={28} />
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">HomeCare</h1>
+          <p className="mt-1 text-sm text-slate-500">Gestão de medicamentos e estoque</p>
+        </div>
 
         {erro && (
-          <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</div>
+          <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 ring-1 ring-red-100">{erro}</div>
         )}
 
-        <label className="mb-1 block text-sm font-medium text-gray-700">E-mail</label>
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          autoComplete="username"
-          className="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-brand-500"
-          placeholder="seu@email.com"
-        />
+        <label className="label">ID ou e-mail</label>
+        <div className="relative mb-4">
+          <Mail size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text" value={email} onChange={(e) => setEmail(e.target.value)} required
+            autoComplete="username" placeholder="ID do usuário ou e-mail" className="input pl-10"
+          />
+        </div>
 
-        <label className="mb-1 block text-sm font-medium text-gray-700">Senha</label>
-        <input
-          type="password"
-          value={senha}
-          onChange={(e) => setSenha(e.target.value)}
-          required
-          autoComplete="current-password"
-          className="mb-6 w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-brand-500"
-          placeholder="••••••••"
-        />
+        <label className="label">Senha</label>
+        <div className="relative mb-6">
+          <Lock size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="password" value={senha} onChange={(e) => setSenha(e.target.value)} required
+            autoComplete="current-password" placeholder="••••••••" className="input pl-10"
+          />
+        </div>
 
-        <button
-          type="submit"
-          disabled={enviando}
-          className="w-full rounded-lg bg-brand-600 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
-        >
-          {enviando ? "Entrando…" : "Entrar"}
+        <button type="submit" disabled={enviando} className="btn-primary w-full">
+          {enviando ? (<><Loader2 size={18} className="animate-spin" /> Entrando…</>) : "Entrar"}
         </button>
       </form>
     </div>
