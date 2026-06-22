@@ -1,6 +1,9 @@
 # HomeCare Manager — Backend (FastAPI)
 
-API de gestão de medicamentos e estoque para Home Care. Fase 1: autenticação JWT/RBAC e CRUDs base.
+API de gestão de medicamentos e estoque para Home Care: auth JWT/RBAC + Grupos de Acesso,
+estoque com motor FEFO, requisições (separação → envio → recebimento em trânsito),
+NF-e, relatórios, log de auditoria e alertas em tempo real (WebSocket).
+**61 endpoints REST + 1 WebSocket.**
 
 ## Requisitos
 
@@ -44,10 +47,10 @@ pytest
 ```
 
 A suíte (`tests/`) cria um banco isolado **`HomeCare_Test`** na mesma instância a
-partir do `schema.sql`, roda os fluxos críticos (auth/RBAC, FEFO, requisição em
-trânsito, recebimento item a item, falta/recusa/estorno, baixa, NF-e, pedido de
-compra, dashboard, receitas/estoque mínimo, autoatendimento) e descarta o banco ao
-final. **31 testes.**
+partir do `schema.sql`, roda os fluxos críticos (auth/RBAC + login por id, FEFO,
+separação/envio/recebimento em trânsito, falta/recusa/estorno, baixa + histórico,
+NF-e, pedido de compra, dashboard, receitas/estoque mínimo, relatórios, grupos de
+acesso, log de auditoria, autoatendimento) e descarta o banco ao final. **43 testes.**
 
 ## Acesso do Enfermeiro (Fase A)
 
@@ -55,10 +58,9 @@ final. **31 testes.**
 - **Estoque mínimo pela receita** (`/pacientes/{id}/estoque-baixo`): mínimo sugerido
   = `consumo diário × DIAS_COBERTURA_ESTOQUE` (padrão 7); marca `abaixo` e `sugestaoRepor`.
 - **Resumo da Home** (`/pacientes/{id}/resumo`): paciente + pedidos abertos + estoque baixo.
-- **Recebimento "em trânsito"**: no **envio** o estoque sai da Central e fica em trânsito;
-  só entra na Casa no **recebimento**. `POST /requisicoes/{id}/receber` recebe item a
-  item (`quantidade_recebida`); `/confirmar` recebe tudo que foi enviado. Falta/recusa
-  geram alerta. Item tem 3 quantidades: `rqiQtdeSolicitada/Enviada/Recebida`.
+- **Recebimento "em trânsito"**: na **separação** o estoque sai da Central e fica em trânsito;
+  só entra na Casa no **recebimento** (ver seção "Requisições"). Item tem 3 quantidades:
+  `rqiQtdeSolicitada/Enviada/Recebida`.
 - **Autoatendimento**: `PUT /me` (nome) e `POST /me/senha` (exige a senha atual).
 - **Dados de demonstração**: `python seed_demo.py` popula medicamentos, enfermeiros,
   pacientes (com Casa), vínculos e receitas (idempotente).
@@ -69,7 +71,7 @@ final. **31 testes.**
 - ReDoc: http://localhost:8000/redoc
 
 ### Como autenticar no /docs
-1. `POST /api/v1/auth/login` com **username = e-mail** e **password = senha**.
+1. `POST /api/v1/auth/login` com **username = ID do usuário (ou e-mail)** e **password = senha**.
 2. Copie o `access_token` e clique em **Authorize** (cadeado) no topo do /docs.
 3. As rotas protegidas passam a enviar o token automaticamente.
 
@@ -123,18 +125,32 @@ backend/
 Login retorna também o campo `ambiente` (`ADMINISTRATIVO` ou `ENFERMEIRO`),
 que o frontend usa para decidir a interface de destino.
 
-## Requisições e Administração (Fase 4)
+## Requisições (separação → envio → recebimento em trânsito)
 
-- **Máquina de estados** (`/requisicoes`): `PEDIDO → ENVIADO → ENTREGUE →
+- **Máquina de estados** (`/requisicoes`): `PEDIDO → SEPARADO → ENVIADO → ENTREGUE →
   CONFIRMADO | CONFIRMADO_COM_FALTA | RECUSADO`. Transições inválidas → HTTP 409.
-- **Criar** (enfermeiro): pede produto+quantidade para o paciente (a Casa satélite
-  precisa existir). **Enviar** (farmácia): FEFO transfere Central→Casa, atendendo o
-  possível; o restante vira **falta** (`rqiFalta`). **Confirmar**: detecta falta e,
-  se houver, gera **Alerta** à Coordenação. **Recusar**: estorna o estoque enviado.
-- **Baixa por administração** (`POST /requisicoes/administracao`): BAIXA FEFO no
-  estoque da Casa ao confirmar administração de um medicamento.
-- **Alertas** (`/alertas`): lista para Admin/Farmacêutico, marca como lido.
-  `Movimentacao.movRequisicaoId` liga cada movimento à sua requisição.
+- **Criar** (enfermeiro): produto+quantidade para o paciente (a Casa satélite precisa existir).
+- **Separar** (`/separar`, farmácia): coleta por **FEFO** — o estoque sai da Central e fica
+  **em trânsito** (`rqiQtdeEnviada`). **Enviar** (`/enviar`): despacha (só após separar).
+- **Receber** (`/receber`, enfermeiro): confere a **quantidade recebida** item a item; o
+  estoque entra na Casa nesse momento. **Confirmar** recebe tudo o que foi enviado.
+  Falta (`rqiFalta = solicitada − recebida`) ou recusa geram **Alerta**. **Recusar** estorna.
+- **Baixa por administração** (`POST /requisicoes/administracao`): BAIXA FEFO na Casa;
+  histórico em `GET /pacientes/{id}/administracoes`.
+- **Alertas** (`/alertas`): lista p/ Coordenação, marca como lido. `Movimentacao.movRequisicaoId`
+  liga cada movimento à requisição.
+
+## Painel administrativo, configurações e auditoria
+
+- **Relatórios** (`/relatorios`): `requisicoes` (por status), `entregas` (com/sem falta),
+  `movimentacoes` (livro-razão enriquecido, filtro por tipo).
+- **Estoque do paciente** (`/pacientes/{id}/estoque`): saldo na Casa por produto, lotes/validade
+  e sinal de mínimo da receita.
+- **Grupos de Acesso** (`/grupos-acesso`): cada grupo libera **módulos** do painel; o usuário
+  recebe `usuGrupoId` e o `/me` devolve `modulos` (Administrador vê tudo). Controla a
+  visibilidade do menu — o RBAC dos 3 perfis continua protegendo o backend.
+- **Log de auditoria** (`/logs`, Administrador): um **middleware** registra toda ação de
+  escrita (POST/PUT/DELETE) com usuário, rota e status na tabela `LogAtividade`.
 
 ## Tempo real e Compras (Fase 5)
 
@@ -147,7 +163,8 @@ que o frontend usa para decidir a interface de destino.
 
 ## Escopo
 
-**Todas as 5 fases implementadas**: auth/RBAC + CRUDs (1), estoque/FEFO/NF-e (2),
-requisições + baixa por administração (4), painel admin + WebSocket + Pedido de Compra (5).
-Frontend (PWA do enfermeiro + painel desktop) em `../frontend` (Fases 3–5).
-**44 endpoints REST** + 1 WebSocket.
+Completo: auth/RBAC + **login por ID** + Grupos de Acesso · CRUDs · estoque/FEFO/NF-e ·
+requisições (separação/envio/recebimento em trânsito) + baixa por administração ·
+dashboard · relatórios · pedido de compra · WebSocket · **log de auditoria**.
+Frontend (PWA do enfermeiro + painel administrativo) em `../frontend`.
+**61 endpoints REST + 1 WebSocket.**
