@@ -1,0 +1,68 @@
+"""Kits periódicos do paciente: CRUD, geração manual e processamento dos vencidos."""
+
+from datetime import date, timedelta
+
+
+def test_kit_crud_e_gerar(client, admin, criar):
+    pac, _casa = criar.paciente_com_casa("Pac Kit")
+    p1 = criar.produto("Med Kit")
+
+    kit = client.post("/api/v1/kits", headers=admin, json={
+        "paciente_id": pac, "nome": "Kit semanal", "intervalo_dias": 7,
+        "itens": [{"produto_id": p1, "quantidade": 5}],
+    }).json()
+    assert kit["kitNome"] == "Kit semanal"
+    assert kit["kitIntervaloDias"] == 7 and len(kit["itens"]) == 1
+    assert kit["itens"][0]["produtoNome"] == "Med Kit"
+
+    # Lista por paciente.
+    lst = client.get("/api/v1/kits", headers=admin, params={"paciente_id": pac}).json()
+    assert len(lst) == 1 and lst[0]["kitId"] == kit["kitId"]
+
+    # Gera agora -> cria uma requisição PEDIDO com o item do kit.
+    r = client.post(f"/api/v1/kits/{kit['kitId']}/gerar", headers=admin)
+    assert r.status_code == 200
+    req = client.get(f"/api/v1/requisicoes/{r.json()['reqId']}", headers=admin).json()
+    assert req["reqStatus"] == "PEDIDO" and req["reqPacienteId"] == pac
+    assert len(req["itens"]) == 1 and float(req["itens"][0]["rqiQtdeSolicitada"]) == 5
+
+    # Reagendou a próxima data para hoje + intervalo.
+    depois = client.get(f"/api/v1/kits/{kit['kitId']}", headers=admin).json()
+    assert depois["kitProximaData"] == (date.today() + timedelta(days=7)).isoformat()
+    assert depois["kitUltimaGeracao"] == date.today().isoformat()
+
+
+def test_processar_kits_vencidos(client, admin, criar):
+    pac, _casa = criar.paciente_com_casa("Pac KitVenc")
+    p1 = criar.produto("Med KitVenc")
+    ontem = (date.today() - timedelta(days=1)).isoformat()
+
+    kit = client.post("/api/v1/kits", headers=admin, json={
+        "paciente_id": pac, "nome": "Kit mensal", "intervalo_dias": 30,
+        "data_inicio": ontem, "itens": [{"produto_id": p1, "quantidade": 2}],
+    }).json()
+
+    res = client.post("/api/v1/kits/processar", headers=admin).json()
+    assert res["processados"] >= 1
+
+    # Gerou requisição para o paciente.
+    reqs = client.get("/api/v1/requisicoes", headers=admin).json()
+    assert any(x["reqPacienteId"] == pac for x in reqs)
+
+    # A próxima data agora está no futuro (não acumula atrasos).
+    depois = client.get(f"/api/v1/kits/{kit['kitId']}", headers=admin).json()
+    assert depois["kitProximaData"] > date.today().isoformat()
+
+
+def test_kit_inativo_nao_processa(client, admin, criar):
+    pac, _casa = criar.paciente_com_casa("Pac KitOff")
+    p1 = criar.produto("Med KitOff")
+    ontem = (date.today() - timedelta(days=1)).isoformat()
+
+    client.post("/api/v1/kits", headers=admin, json={
+        "paciente_id": pac, "nome": "Kit desligado", "intervalo_dias": 7, "ativo": False,
+        "data_inicio": ontem, "itens": [{"produto_id": p1, "quantidade": 1}],
+    })
+    client.post("/api/v1/kits/processar", headers=admin)
+    reqs = client.get("/api/v1/requisicoes", headers=admin).json()
+    assert not any(x["reqPacienteId"] == pac for x in reqs)

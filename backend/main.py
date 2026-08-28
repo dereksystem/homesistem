@@ -5,12 +5,17 @@ Rodar em desenvolvimento:
 Documentação interativa: http://localhost:8000/docs
 """
 
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from auth.dependencies import get_current_user
 from auth.router import router as auth_router
+from core.config import settings
 from core.database import SessionLocal, get_db
 from core.security import decodificar_token, hash_senha, verificar_senha
 from models.acesso import LogAtividade
@@ -24,6 +29,7 @@ from routers import (
     estoque,
     fornecedores,
     grupos_acesso,
+    kits,
     locais,
     logs,
     lotes,
@@ -37,10 +43,28 @@ from routers import (
 )
 from schemas.auth import UsuarioAutenticado
 
+logger = logging.getLogger("homecare.kits")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Sobe o agendador interno de kits junto com o app (substitui cron/.bat)."""
+    tarefa = None
+    if settings.kit_scheduler_enabled and not settings.db_name.endswith("_Test"):
+        tarefa = asyncio.create_task(_agendador_kits())
+        logger.info("Agendador de kits iniciado (intervalo %ss).", settings.kit_scheduler_intervalo_seg)
+    try:
+        yield
+    finally:
+        if tarefa is not None:
+            tarefa.cancel()
+
+
 app = FastAPI(
     title="HomeCare Manager API",
     description="Gestão de medicamentos e estoque para serviços de Home Care.",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 # CORS liberado para desenvolvimento do frontend (ajustar origens em produção).
@@ -92,6 +116,7 @@ api.include_router(auth_router)
 api.include_router(usuarios.router)
 api.include_router(fornecedores.router)
 api.include_router(pacientes.router)
+api.include_router(kits.router)
 api.include_router(produtos.router)
 api.include_router(locais.router)
 api.include_router(apoio.router)
@@ -164,3 +189,44 @@ app.include_router(api)
 def health():
     """Healthcheck simples (não toca no banco)."""
     return {"status": "ok"}
+
+
+# --------------------------------------------------------------------------- #
+# Agendador interno de Kits (substitui o cron/.bat — roda dentro do backend)
+# --------------------------------------------------------------------------- #
+def _processar_kits_uma_vez() -> int:
+    """Gera as requisições dos kits vencidos. Roda em thread (DB síncrono)."""
+    from services import kit_service
+
+    db = SessionLocal()
+    try:
+        admin = (
+            db.query(Usuario)
+            .filter(Usuario.usuPerfil == "ADMINISTRADOR")
+            .order_by(Usuario.usuId)
+            .first()
+        )
+        if admin is None:
+            return 0
+        resultados = kit_service.processar_kits_vencidos(db, admin.usuId)
+        db.commit()
+        return sum(1 for r in resultados if r.get("ok"))
+    finally:
+        db.close()
+
+
+async def _agendador_kits() -> None:
+    """Loop leve: verifica e processa os kits vencidos a cada intervalo configurado.
+
+    É seguro rodar várias vezes ao dia: ao gerar, o kit já é reagendado para o
+    futuro, então execuções seguintes no mesmo dia não duplicam.
+    """
+    await asyncio.sleep(15)  # dá tempo do app/DB subirem
+    while True:
+        try:
+            gerados = await asyncio.to_thread(_processar_kits_uma_vez)
+            if gerados:
+                logger.info("Agendador de kits: %d requisição(ões) gerada(s).", gerados)
+        except Exception:  # noqa: BLE001 — o agendador nunca pode derrubar o app
+            logger.exception("Falha no agendador de kits.")
+        await asyncio.sleep(max(60, settings.kit_scheduler_intervalo_seg))

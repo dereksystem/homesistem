@@ -30,6 +30,7 @@ class TipoMovimentacao(str, enum.Enum):
     TRANSFERENCIA = "TRANSFERENCIA"
     BAIXA = "BAIXA"
     AJUSTE = "AJUSTE"
+    PERDA = "PERDA"  # baixa por perda de dosagem (lançada pelo enfermeiro)
 
 
 class StatusRequisicao(str, enum.Enum):

@@ -122,7 +122,7 @@ def criar_requisicao(
     """Cria a requisição (status PEDIDO). `itens` = [{produto_id, quantidade}]."""
     if not itens:
         raise RequisicaoError("A requisição precisa de ao menos um item.")
-    casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
+    casa = estoque_service.garantir_casa_do_paciente(db, paciente_id)
 
     req = Requisicao(
         reqLocalDestinoId=casa.locId,

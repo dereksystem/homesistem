@@ -23,4 +23,4 @@ class LogAtividade(Base):
     logMetodo = Column(String(10), nullable=False)
     logCaminho = Column(String(300), nullable=False)
     logStatus = Column(Integer, nullable=True)
-    logDataHora = Column(DateTime, server_default=func.sysdatetime())
+    logDataHora = Column(DateTime, server_default=func.now())

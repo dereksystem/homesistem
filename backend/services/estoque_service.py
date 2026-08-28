@@ -16,7 +16,7 @@ from core.config import settings
 from models.enums import TipoMovimentacao
 from models.estoque import EstoqueSaldo, Lote, Movimentacao
 from models.local import Local
-from models.paciente import Receita, ReceitaItem
+from models.paciente import Paciente, Receita, ReceitaItem
 from models.produto import Produto
 from models.usuario import Usuario
 
@@ -255,12 +255,43 @@ def local_satelite_do_paciente(db: Session, paciente_id: int) -> Local:
         .filter(
             Local.locTipo == "SATELITE",
             Local.locPacienteId == paciente_id,
-            Local.locAtivo == True,  # noqa: E712 (BIT no SQL Server)
+            Local.locAtivo == True,  # noqa: E712 (comparação com coluna BOOLEAN)
         )
         .first()
     )
     if casa is None:
         raise EstoqueError("Paciente não possui Casa (almoxarifado satélite) cadastrada.")
+    return casa
+
+
+def garantir_casa_do_paciente(db: Session, paciente_id: int) -> Local:
+    """Retorna a Casa (satélite) do paciente, criando-a se ainda não existir.
+
+    Usado no cadastro do paciente e na criação de requisições, para que todo
+    paciente tenha automaticamente seu almoxarifado satélite.
+    """
+    casa = (
+        db.query(Local)
+        .filter(
+            Local.locTipo == "SATELITE",
+            Local.locPacienteId == paciente_id,
+            Local.locAtivo == True,  # noqa: E712
+        )
+        .first()
+    )
+    if casa is not None:
+        return casa
+    pac = db.get(Paciente, paciente_id)
+    if pac is None:
+        raise EstoqueError("Paciente não encontrado.")
+    casa = Local(
+        locNome=f"Casa {pac.pacNome}",
+        locTipo="SATELITE",
+        locPacienteId=paciente_id,
+        locAtivo=True,
+    )
+    db.add(casa)
+    db.flush()
     return casa
 
 
@@ -277,6 +308,23 @@ def baixa_administracao(
         usuario_id=usuario_id,
         tipo=TipoMovimentacao.BAIXA,
         obs=obs or "Baixa por administração",
+    )
+    return movs
+
+
+def baixa_perda(
+    db: Session, *, paciente_id: int, produto_id: int, quantidade, usuario_id: int, obs=None
+) -> list[Movimentacao]:
+    """Baixa de estoque da Casa por perda de dosagem (movTipo PERDA, FEFO)."""
+    casa = local_satelite_do_paciente(db, paciente_id)
+    movs, _ = saida_fefo(
+        db,
+        produto_id=produto_id,
+        local_origem_id=casa.locId,
+        quantidade=quantidade,
+        usuario_id=usuario_id,
+        tipo=TipoMovimentacao.PERDA,
+        obs=obs or "Perda de dosagem",
     )
     return movs
 

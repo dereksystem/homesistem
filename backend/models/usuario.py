@@ -15,4 +15,4 @@ class Usuario(Base):
     usuPerfil = Column(String(20), nullable=False)
     usuGrupoId = Column(Integer, ForeignKey("GrupoAcesso.graId"), nullable=True)
     usuAtivo = Column(Boolean, nullable=False, default=True)
-    usuCriadoEm = Column(DateTime, server_default=func.sysdatetime())
+    usuCriadoEm = Column(DateTime, server_default=func.now())

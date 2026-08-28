@@ -102,12 +102,15 @@ def test_transicao_invalida(client, admin, criar):
     assert client.post(f"/api/v1/requisicoes/{rid}/confirmar", headers=admin).status_code == 409
 
 
-def test_requisicao_sem_casa_409(client, admin, criar):
+def test_requisicao_cria_casa_automaticamente(client, admin, criar):
+    # O paciente ganha a Casa (satélite) automaticamente; a requisição é criada normalmente.
     pid = criar.produto("Sem Casa Med")
-    pac = client.post("/api/v1/pacientes", headers=admin, json={"pacNome": "Sem Casa"}).json()["pacId"]
+    pac = client.post("/api/v1/pacientes", headers=admin, json={"pacNome": "Cria Casa Req"}).json()["pacId"]
     r = client.post("/api/v1/requisicoes", headers=admin,
                     json={"paciente_id": pac, "itens": [{"produto_id": pid, "quantidade": 1}]})
-    assert r.status_code == 409
+    assert r.status_code == 201
+    casas = client.get("/api/v1/locais", headers=admin, params={"tipo": "SATELITE"}).json()
+    assert any(l["locPacienteId"] == pac for l in casas)
 
 
 def test_baixa_por_administracao(client, admin, criar):

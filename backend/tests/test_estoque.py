@@ -58,3 +58,33 @@ def test_transferencia_por_lote(client, admin, criar):
     assert r.status_code == 201
     saldo_casa = {s["loteNumero"]: s["quantidade"] for s in client.get(f"/api/v1/estoque/saldo/{casa}", headers=admin).json()}
     assert saldo_casa["T1"] == 4
+
+
+def test_movimentacoes_do_produto_lista_e_filtra(client, admin, criar):
+    """Aba Movimentação do produto: entrada, transferência e perda no extrato, com filtro por tipo."""
+    pid = criar.produto("Med Mov")
+    lote = criar.lote(pid, "MV1", "2027-01-01")
+    criar.entrada(lote, 10)  # ENTRADA na Central
+    pac, casa = criar.paciente_com_casa("Pac Mov")
+    client.post(
+        "/api/v1/estoque/transferencia",
+        headers=admin,
+        json={"lote_id": lote, "local_origem_id": 1, "local_destino_id": casa, "quantidade": 6},
+    )  # TRANSFERENCIA Central -> Casa
+    client.post(f"/api/v1/pacientes/{pac}/perdas", headers=admin,
+                json={"produto_id": pid, "quantidade": 2, "motivo": "queda"})  # PERDA na Casa
+
+    data = client.get(f"/api/v1/produtos/{pid}/movimentacoes", headers=admin).json()
+    assert data["total"] == 3
+    assert data["porTipo"] == {"ENTRADA": 1, "TRANSFERENCIA": 1, "PERDA": 1}
+    assert all(m["loteNumero"] == "MV1" and m["usuario"] == "Administrador" for m in data["itens"])
+
+    # Filtro por tipo: só a transferência, com destino = Casa do paciente.
+    so_transf = client.get(f"/api/v1/produtos/{pid}/movimentacoes", headers=admin,
+                           params={"tipo": "TRANSFERENCIA"}).json()
+    assert so_transf["total"] == 1
+    assert so_transf["itens"][0]["destino"] == "Casa Pac Mov"
+
+
+def test_movimentacoes_produto_inexistente_404(client, admin):
+    assert client.get("/api/v1/produtos/999999/movimentacoes", headers=admin).status_code == 404

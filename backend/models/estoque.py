@@ -25,6 +25,7 @@ class Lote(Base):
     lotNumero = Column(String(50), nullable=False)
     lotValidade = Column(Date, nullable=False)
     lotFornecedorId = Column(Integer, ForeignKey("Fornecedor.forId"), nullable=True)
+    lotCriadoEm = Column(DateTime, server_default=func.now())  # data de entrada do lote
 
     produto = relationship("Produto")
 
@@ -55,7 +56,7 @@ class Movimentacao(Base):
     movDestinoLocalId = Column(Integer, ForeignKey("Local.locId"), nullable=True)
     movQuantidade = Column(Numeric(18, 3), nullable=False)
     movUsuarioId = Column(Integer, ForeignKey("Usuario.usuId"), nullable=False)
-    movDataHora = Column(DateTime, server_default=func.sysdatetime())
+    movDataHora = Column(DateTime, server_default=func.now())
     movObs = Column(String(500), nullable=True)
     movRequisicaoId = Column(Integer, ForeignKey("Requisicao.reqId"), nullable=True)
 

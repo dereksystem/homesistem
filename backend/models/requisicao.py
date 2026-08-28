@@ -19,7 +19,7 @@ class Requisicao(Base):
     reqStatus = Column(String(22), nullable=False, default="PEDIDO")
     reqNivelUrgencia = Column(String(12), nullable=False, default="PADRAO")
     reqUsuarioSolicitanteId = Column(Integer, ForeignKey("Usuario.usuId"), nullable=False)
-    reqDataSolicitacao = Column(DateTime, server_default=func.sysdatetime())
+    reqDataSolicitacao = Column(DateTime, server_default=func.now())
     reqDataEnvio = Column(DateTime, nullable=True)
     reqDataEntrega = Column(DateTime, nullable=True)
 
