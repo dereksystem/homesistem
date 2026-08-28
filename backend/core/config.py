@@ -11,13 +11,12 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    # Banco de dados (SQL Server)
-    db_driver: str = "ODBC Driver 17 for SQL Server"
-    db_server: str = "localhost"
-    db_name: str = "HomeCare"
-    db_user: str = "sa"
+    # Banco de dados (PostgreSQL)
+    db_host: str = "localhost"
+    db_port: int = 5432
+    db_name: str = "homecare"
+    db_user: str = "postgres"
     db_password: str = ""
-    db_trusted_connection: bool = False
 
     # JWT
     jwt_secret: str = "troque-este-segredo-em-producao"
@@ -31,17 +30,19 @@ class Settings(BaseSettings):
     # Estoque mínimo sugerido = consumo diário da receita x dias de cobertura.
     dias_cobertura_estoque: int = 7
 
+    # Agendador interno de kits (gera requisições dos kits vencidos sem cron externo).
+    # Ideal para deploy online: roda dentro do próprio backend.
+    kit_scheduler_enabled: bool = True
+    kit_scheduler_intervalo_seg: int = 3600  # de quanto em quanto tempo verifica (1h)
+
     @cached_property
     def database_url(self) -> str:
-        """Monta a URL de conexão SQLAlchemy para o SQL Server via pyodbc."""
-        base = f"DRIVER={{{self.db_driver}}};SERVER={self.db_server};DATABASE={self.db_name};"
-        if self.db_trusted_connection:
-            credenciais = "Trusted_Connection=yes;"
-        else:
-            credenciais = f"UID={self.db_user};PWD={self.db_password};"
-        # TrustServerCertificate aceita o certificado autoassinado de instâncias locais.
-        conexao = base + credenciais + "TrustServerCertificate=yes;"
-        return "mssql+pyodbc:///?odbc_connect=" + quote_plus(conexao)
+        """Monta a URL de conexão SQLAlchemy para o PostgreSQL via psycopg (v3)."""
+        senha = quote_plus(self.db_password)
+        return (
+            f"postgresql+psycopg://{self.db_user}:{senha}"
+            f"@{self.db_host}:{self.db_port}/{self.db_name}"
+        )
 
 
 settings = Settings()
