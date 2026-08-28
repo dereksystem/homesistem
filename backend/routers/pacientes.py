@@ -668,7 +668,10 @@ def vencidos_da_casa(paciente_id: int, db: Session = Depends(get_db),
                      usuario: Usuario = Depends(get_current_user)):
     """Lotes vencidos que ainda constam no estoque da Casa do paciente."""
     _exigir_acesso(db, usuario, paciente_id)
-    casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
+    try:
+        casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
+    except EstoqueError:
+        return {"casaId": None, "itens": []}
     hoje = date.today()
     return {
         "casaId": casa.locId,
@@ -689,8 +692,8 @@ def retirar_vencidos(paciente_id: int, dados: QuarentenaCasaIn, db: Session = De
                      usuario: Usuario = Depends(get_current_user)):
     """Enfermeiro confirma a retirada física: move os vencidos da Casa para a quarentena."""
     _exigir_acesso(db, usuario, paciente_id)
-    casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
     try:
+        casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
         for item in dados.itens:
             estoque_service.enviar_para_quarentena(
                 db, local_origem_id=casa.locId, lote_id=item.lote_id,

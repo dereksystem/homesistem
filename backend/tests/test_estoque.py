@@ -284,3 +284,109 @@ def test_bloqueio_recusa_lote_ainda_valido(client, admin, criar):
         "local_origem_id": 1, "itens": [{"lote_id": valido, "quantidade": 10}],
     })
     assert r.status_code == 409
+
+
+# --------------------------------------------------------------------------- #
+# Quarentena escopada à Casa do paciente (rotas do enfermeiro)
+# --------------------------------------------------------------------------- #
+def _token_enfermeiro(client, email, senha="123456"):
+    """Loga com um enfermeiro já criado por `criar.enfermeiro(...)` e devolve os headers."""
+    r = client.post("/api/v1/auth/login", data={"username": email, "password": senha})
+    assert r.status_code == 200
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_quarentena_por_local_recusa_enfermeiro(client, admin, criar):
+    """POST /estoque/quarentena é rota de farmácia (local_origem_id arbitrário no corpo,
+    nunca conferido contra o chamador) — só ADMINISTRADOR/FARMACEUTICO podem chamá-la."""
+    email = "enf.farmacia.quarentena@homecare.local"
+    criar.enfermeiro("Enf Farmacia Quarentena", email)
+    tok = _token_enfermeiro(client, email)
+
+    r = client.post("/api/v1/estoque/quarentena", headers=tok, json={
+        "local_origem_id": 1, "itens": [{"lote_id": 1, "quantidade": 1}],
+    })
+    assert r.status_code == 403
+
+
+def test_retirar_vencidos_403_paciente_nao_vinculado(client, admin, criar):
+    """Enfermeiro vinculado só ao paciente A não pode retirar vencidos da Casa do paciente B."""
+    from datetime import date, timedelta
+
+    produto = criar.produto(nome="Ranitidina 150mg")
+    lote = criar.lote(produto, "L-RB", str(date.today() - timedelta(days=3)))
+    criar.entrada(lote, 20)  # entra vencido na Central (rota de lote não checa validade)
+
+    pac_a, _ = criar.paciente_com_casa("Paciente A Quarentena")
+    pac_b, casa_b = criar.paciente_com_casa("Paciente B Quarentena")
+    client.post(
+        "/api/v1/estoque/transferencia", headers=admin,
+        json={"lote_id": lote, "local_origem_id": 1, "local_destino_id": casa_b, "quantidade": 20},
+    )  # vencido chega na Casa de B
+
+    email = "enf.rbac.quarentena@homecare.local"
+    enf_id = criar.enfermeiro("Enf RBAC Quarentena", email)
+    criar.vincular(pac_a, enf_id)  # vinculado só a A
+    tok = _token_enfermeiro(client, email)
+
+    r = client.post(f"/api/v1/pacientes/{pac_b}/vencidos/retirar", headers=tok,
+                    json={"itens": [{"lote_id": lote, "quantidade": 20}]})
+    assert r.status_code == 403
+
+
+def test_retirar_vencidos_409_sem_saldo_na_casa(client, admin, criar):
+    """Lote vencido sem saldo na Casa do paciente é recusado (409)."""
+    from datetime import date, timedelta
+
+    produto = criar.produto(nome="Furosemida 40mg")
+    lote = criar.lote(produto, "L-FS", str(date.today() - timedelta(days=2)))
+    # Sem entrada/transferência: a Casa não tem saldo deste lote.
+
+    pac, _ = criar.paciente_com_casa("Paciente Sem Saldo")
+    email = "enf.semsaldo.quarentena@homecare.local"
+    enf_id = criar.enfermeiro("Enf Sem Saldo", email)
+    criar.vincular(pac, enf_id)
+    tok = _token_enfermeiro(client, email)
+
+    r = client.post(f"/api/v1/pacientes/{pac}/vencidos/retirar", headers=tok,
+                    json={"itens": [{"lote_id": lote, "quantidade": 5}]})
+    assert r.status_code == 409
+
+
+def test_retirar_vencidos_move_casa_para_quarentena(client, admin, criar):
+    """Caminho feliz: enfermeiro vinculado confirma a retirada — saldo sai da Casa e nasce BLOQUEIO."""
+    from datetime import date, timedelta
+
+    produto = criar.produto(nome="Metformina 850mg")
+    lote = criar.lote(produto, "L-MF", str(date.today() - timedelta(days=10)))
+    criar.entrada(lote, 30)  # Central
+
+    pac, casa = criar.paciente_com_casa("Paciente Metformina")
+    client.post(
+        "/api/v1/estoque/transferencia", headers=admin,
+        json={"lote_id": lote, "local_origem_id": 1, "local_destino_id": casa, "quantidade": 30},
+    )  # vencido chega na Casa
+
+    email = "enf.metformina.quarentena@homecare.local"
+    enf_id = criar.enfermeiro("Enf Metformina", email)
+    criar.vincular(pac, enf_id)
+    tok = _token_enfermeiro(client, email)
+
+    antes = client.get(f"/api/v1/pacientes/{pac}/vencidos", headers=tok).json()
+    assert antes["itens"][0]["loteId"] == lote
+
+    r = client.post(f"/api/v1/pacientes/{pac}/vencidos/retirar", headers=tok,
+                    json={"itens": [{"lote_id": lote, "quantidade": 30}]})
+    assert r.status_code == 200
+    assert r.json() == {"retirados": 1}
+
+    depois = client.get(f"/api/v1/pacientes/{pac}/vencidos", headers=tok).json()
+    assert depois["itens"] == []
+
+    # A rastreabilidade exigida pela spec: a movimentação BLOQUEIO aparece sozinha
+    # na aba Movimentação do produto, sem código de relatório novo.
+    mov = client.get(f"/api/v1/produtos/{produto}/movimentacoes", headers=admin,
+                     params={"tipo": "BLOQUEIO"}).json()
+    assert mov["total"] == 1
+    assert mov["itens"][0]["destino"] == "Quarentena"
+    assert mov["itens"][0]["quantidade"] == 30

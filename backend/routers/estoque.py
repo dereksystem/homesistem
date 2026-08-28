@@ -207,7 +207,7 @@ def vencidos(local_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/quarentena", response_model=list[MovimentacaoOut],
-             status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_current_user)])
+             status_code=status.HTTP_201_CREATED, dependencies=[Depends(_pode_operar)])
 def bloquear(dados: QuarentenaIn, db: Session = Depends(get_db),
              usuario: Usuario = Depends(get_current_user)):
     """Confirma a retirada física de lotes vencidos e os move para a quarentena."""
