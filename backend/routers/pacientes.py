@@ -476,10 +476,16 @@ def solicitar_da_receita(paciente_id: int, rec_id: int, dados: SolicitacaoCreate
                          db: Session = Depends(get_db),
                          usuario: Usuario = Depends(get_current_user)):
     """Cria uma solicitação (Requisição) p/ separar e entregar os itens na Casa do paciente."""
-    _receita_do_paciente(db, paciente_id, rec_id)
+    receita = _receita_do_paciente(db, paciente_id, rec_id)
     itens = [i for i in dados.itens if i.quantidade and i.quantidade > 0]
     if not itens:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Informe ao menos um item com quantidade.")
+    # Prescrição com período: o envio precisa durar até o fim dela.
+    # Permanente não tem horizonte definido, então não há cobertura a exigir.
+    cobertura = None
+    if not receita.recPermanente and receita.recPeriodoFim:
+        dias = (receita.recPeriodoFim - date.today()).days
+        cobertura = dias if dias > 0 else None
     try:
         req = requisicao_service.criar_requisicao(
             db,
@@ -487,6 +493,7 @@ def solicitar_da_receita(paciente_id: int, rec_id: int, dados: SolicitacaoCreate
             itens=[{"produto_id": i.produto_id, "quantidade": i.quantidade} for i in itens],
             usuario_id=usuario.usuId,
             urgencia=dados.urgencia,
+            cobertura_dias=cobertura,
         )
         db.commit()
         db.refresh(req)

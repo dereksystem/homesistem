@@ -29,6 +29,7 @@ def gerar_requisicao_do_kit(db: Session, kit: Kit, usuario_id: int):
         itens=itens,
         usuario_id=usuario_id,
         urgencia=NivelUrgencia.PADRAO,
+        cobertura_dias=kit.kitIntervaloDias,
     )
     hoje = date.today()
     kit.kitUltimaGeracao = hoje

@@ -54,6 +54,28 @@ def test_processar_kits_vencidos(client, admin, criar):
     assert depois["kitProximaData"] > date.today().isoformat()
 
 
+def test_requisicao_do_kit_grava_cobertura(client, admin, criar):
+    """A requisição gerada por um kit guarda o intervalo do kit como cobertura."""
+    from core.database import SessionLocal
+    from models.requisicao import Requisicao
+
+    paciente, _casa = criar.paciente_com_casa("Paciente Kit Cobertura")
+    produto = criar.produto(nome="Metformina 850mg")
+    # KitCreate usa snake_case (paciente_id/nome/intervalo_dias); a resposta é KitOut em camelCase.
+    kit = client.post("/api/v1/kits", headers=admin, json={
+        "paciente_id": paciente, "nome": "Kit mensal", "intervalo_dias": 30,
+        "itens": [{"produto_id": produto, "quantidade": 30}],
+    }).json()["kitId"]
+
+    r = client.post(f"/api/v1/kits/{kit}/gerar", headers=admin)
+    assert r.status_code in (200, 201)
+
+    s = SessionLocal()
+    req = s.query(Requisicao).filter(Requisicao.reqPacienteId == paciente).one()
+    assert req.reqCoberturaDias == 30
+    s.close()
+
+
 def test_kit_inativo_nao_processa(client, admin, criar):
     pac, _casa = criar.paciente_com_casa("Pac KitOff")
     p1 = criar.produto("Med KitOff")

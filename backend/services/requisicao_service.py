@@ -13,7 +13,7 @@ Transições:
 O commit/rollback é responsabilidade do router.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -117,7 +117,7 @@ def _lotes_em_transito(db: Session, req_id: int, produto_id: int):
 # --------------------------------------------------------------------------- #
 def criar_requisicao(
     db: Session, *, paciente_id: int, itens: list[dict], usuario_id: int,
-    urgencia: NivelUrgencia = NivelUrgencia.PADRAO,
+    urgencia: NivelUrgencia = NivelUrgencia.PADRAO, cobertura_dias: int | None = None,
 ) -> Requisicao:
     """Cria a requisição (status PEDIDO). `itens` = [{produto_id, quantidade}]."""
     if not itens:
@@ -130,6 +130,7 @@ def criar_requisicao(
         reqStatus=StatusRequisicao.PEDIDO.value,
         reqNivelUrgencia=urgencia.value,
         reqUsuarioSolicitanteId=usuario_id,
+        reqCoberturaDias=cobertura_dias,
     )
     db.add(req)
     db.flush()
@@ -165,9 +166,14 @@ def separar(db: Session, req_id: int, usuario_id: int) -> Requisicao:
     _validar_transicao(req, StatusRequisicao.SEPARADO)
     central = _local_central(db)
 
-    # reqCoberturaDias ainda não é preenchido por ninguém (isso é da task 5) —
-    # por ora validade_minima fica None, o que faz saida_fefo operar em passe único.
-    validade_minima = None
+    # Cobertura exigida: a requisição precisa durar até o próximo envio.
+    # NULL (pedido avulso ou prescrição permanente) = sem exigência.
+    validade_minima = (
+        date.today() + timedelta(days=req.reqCoberturaDias)
+        if req.reqCoberturaDias
+        else None
+    )
+    houve_validade_curta = False
 
     # Ordem determinística por produto: duas requisições com produtos em comum
     # tomam os locks na mesma sequência e não se enroscam em deadlock.
@@ -185,6 +191,21 @@ def separar(db: Session, req_id: int, usuario_id: int) -> Requisicao:
             validade_minima=validade_minima,
         )
         item.rqiQtdeEnviada = resultado.atendida
+        if resultado.validade_curta:
+            houve_validade_curta = True
+
+    if houve_validade_curta:
+        db.add(
+            Alerta(
+                aleTipo="ENVIO_VALIDADE_CURTA",
+                aleRequisicaoId=req.reqId,
+                aleMensagem=(
+                    f"Requisição #{req.reqId} despachada com lote que não cobre "
+                    f"os {req.reqCoberturaDias} dias do período."
+                ),
+                aleDestinoPerfil="FARMACEUTICO",
+            )
+        )
 
     req.reqStatus = StatusRequisicao.SEPARADO.value
     db.flush()
