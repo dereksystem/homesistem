@@ -195,7 +195,19 @@ def health():
 # Agendador interno de Kits (substitui o cron/.bat — roda dentro do backend)
 # --------------------------------------------------------------------------- #
 def _processar_kits_uma_vez() -> int:
-    """Gera as requisições dos kits vencidos. Roda em thread (DB síncrono)."""
+    """Gera as requisições dos kits vencidos e varre os lotes vencidos.
+
+    Roda em thread (DB síncrono). As duas tarefas dividem o mesmo ciclo do
+    agendador, mas **não** a mesma transação: o design pede que a varredura pegue
+    carona no agendador, não que ela possa desfazer o trabalho dos kits.
+
+    Numa transação só, qualquer falha da varredura descartaria as requisições de
+    kit já geradas no ciclo — e o agendador engoliria tudo numa linha de log. Os
+    estados que causam essa falha não são passageiros (quarentena ausente no seed,
+    quarentena desativada, banco ainda sem a atualização): como o vencido nunca
+    sai do estoque, a condição não se resolve sozinha e a geração de kits pararia
+    para sempre, em silêncio.
+    """
     from services import kit_service, vencidos_service
 
     db = SessionLocal()
@@ -208,12 +220,22 @@ def _processar_kits_uma_vez() -> int:
         )
         if admin is None:
             return 0
-        resultados = kit_service.processar_kits_vencidos(db, admin.usuId)
-        resumo = vencidos_service.varrer_vencidos(db, usuario_id=admin.usuId)
-        if resumo["bloqueados"]:
-            logger.info("Varredura: %d lote(s) vencido(s) bloqueado(s).", resumo["bloqueados"])
-        db.commit()
-        return sum(1 for r in resultados if r.get("ok"))
+        admin_id = admin.usuId
+
+        resultados = kit_service.processar_kits_vencidos(db, admin_id)
+        db.commit()  # kits a salvo antes de a varredura sequer começar
+        gerados = sum(1 for r in resultados if r.get("ok"))
+
+        try:
+            resumo = vencidos_service.varrer_vencidos(db, usuario_id=admin_id)
+            db.commit()
+            if resumo["bloqueados"]:
+                logger.info("Varredura: %d lote(s) vencido(s) bloqueado(s).", resumo["bloqueados"])
+        except Exception:  # noqa: BLE001 — a varredura não pode derrubar os kits
+            db.rollback()
+            logger.exception("Falha na varredura de lotes vencidos (kits do ciclo preservados).")
+
+        return gerados
     finally:
         db.close()
 

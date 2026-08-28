@@ -143,3 +143,55 @@ def test_kit_inativo_nao_processa(client, admin, criar):
     client.post("/api/v1/kits/processar", headers=admin)
     reqs = client.get("/api/v1/requisicoes", headers=admin).json()
     assert not any(x["reqPacienteId"] == pac for x in reqs)
+
+
+def test_agendador_preserva_kits_quando_a_varredura_falha(client, admin, criar):
+    """Varredura quebrada não pode descartar as requisições de kit do ciclo.
+
+    Estado realista e permanente: a Quarentena inativa (ou ausente do banco).
+    `local_quarentena` levanta erro, a varredura propaga e, numa transação só, o
+    ROLLBACK levaria junto os kits — parando a geração em silêncio para sempre.
+    """
+    import main
+    from core.database import SessionLocal
+    from models.local import Local
+    from models.requisicao import Requisicao
+    from services import estoque_service
+
+    pac, _casa = criar.paciente_com_casa("Pac Kit Varredura")
+    produto = criar.produto("Med Kit Varredura")
+    ontem = (date.today() - timedelta(days=1)).isoformat()
+
+    # Vencido com saldo na central: dá o que varrer.
+    vencido = criar.lote(produto, "L-VARREDURA", ontem)
+    criar.entrada(vencido, 30, local_id=1)
+
+    client.post("/api/v1/kits", headers=admin, json={
+        "paciente_id": pac, "nome": "Kit do ciclo", "intervalo_dias": 30,
+        "data_inicio": ontem, "itens": [{"produto_id": produto, "quantidade": 2}],
+    })
+
+    s = SessionLocal()
+    quarentena = estoque_service.local_quarentena(s)
+    quarentena_id = quarentena.locId
+    quarentena.locAtivo = False           # sabota direto no banco (o router recusa)
+    s.commit()
+    s.close()
+
+    try:
+        gerados = main._processar_kits_uma_vez()
+        assert gerados >= 1, "o kit do ciclo tinha de ser gerado mesmo com a varredura quebrada"
+
+        s = SessionLocal()
+        try:
+            reqs = s.query(Requisicao).filter(Requisicao.reqPacienteId == pac).count()
+            assert reqs == 1, "a requisição do kit foi descartada junto com a varredura"
+            # A varredura falhou: o vencido continua onde estava.
+            assert len(estoque_service.lotes_vencidos_no_local(s, 1)) == 1
+        finally:
+            s.close()
+    finally:
+        s = SessionLocal()
+        s.query(Local).filter(Local.locId == quarentena_id).update({"locAtivo": True})
+        s.commit()
+        s.close()
