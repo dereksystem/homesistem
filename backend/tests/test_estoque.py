@@ -430,4 +430,18 @@ def test_varredura_bloqueia_central_mas_nao_a_casa(client, admin, criar):
     s.commit()
     na_casa_alertas = s.query(Alerta).filter(Alerta.aleTipo == "VENCIDO_NA_CASA").count()
     assert na_casa_alertas == 1
+
+    # Um novo lote vence na mesma casa: a chave da dedupe é o paciente/casa, não a
+    # contagem embutida na mensagem — não pode nascer um segundo alerta não lido.
+    produto2 = criar.produto(nome="Dipirona 500mg")
+    lote2 = criar.lote(produto2, "L-V2", str(date.today() - timedelta(days=1)))
+    criar.entrada(lote2, 5, local_id=casa)
+
+    vencidos_service.varrer_vencidos(s, usuario_id=1)
+    s.commit()
+    na_casa_alertas_apos_novo_lote = s.query(Alerta).filter(
+        Alerta.aleTipo == "VENCIDO_NA_CASA", Alerta.aleLido == False).count()  # noqa: E712
+    assert na_casa_alertas_apos_novo_lote == 1, (
+        "um segundo lote vencido na mesma casa nao pode duplicar o alerta"
+    )
     s.close()

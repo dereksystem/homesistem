@@ -51,7 +51,7 @@ def varrer_vencidos(db: Session, usuario_id: int) -> dict:
         if not vencidos:
             continue
         mensagem = (
-            f"{len(vencidos)} item(ns) vencido(s) na {casa.locNome}. "
+            f"Há itens vencidos na {casa.locNome}. "
             "O enfermeiro precisa separar e confirmar a retirada."
         )
         if _ja_alertado(db, "VENCIDO_NA_CASA", mensagem):
