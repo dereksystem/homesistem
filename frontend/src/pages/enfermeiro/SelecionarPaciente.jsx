@@ -1,27 +1,29 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ChevronRight, LogOut } from "lucide-react";
 import api from "../../api/client.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import { usePaciente } from "../../patient/PatientContext.jsx";
+import { useToast } from "../../components/Toast.jsx";
+
+const iniciais = (nome) =>
+  (nome || "?").split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 
 export default function SelecionarPaciente() {
   const { setPaciente } = usePaciente();
   const { usuario, logout } = useAuth();
   const navigate = useNavigate();
   const [pacientes, setPacientes] = useState(null);
-  const [erro, setErro] = useState("");
+  const toast = useToast();
 
   useEffect(() => {
     api
       .get("/pacientes")
       .then((r) => {
         setPacientes(r.data);
-        // Se houver exatamente um paciente, seleciona automaticamente.
-        if (r.data.length === 1) {
-          escolher(r.data[0]);
-        }
+        if (r.data.length === 1) escolher(r.data[0]);
       })
-      .catch(() => setErro("Não foi possível carregar seus pacientes."));
+      .catch(() => { setPacientes([]); toast.error("Não foi possível carregar seus pacientes."); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -31,47 +33,43 @@ export default function SelecionarPaciente() {
   }
 
   return (
-    <div className="mx-auto flex h-full max-w-md flex-col bg-slate-100">
-      <header className="flex items-center justify-between rounded-b-3xl bg-gradient-to-br from-brand-700 to-brand-600 px-5 py-4 text-white shadow-lg">
-        <span className="text-lg font-bold tracking-tight">HomeCare</span>
-        <button onClick={logout} className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur transition hover:bg-white/25">
-          sair
+    <div className="mx-auto flex h-full max-w-md flex-col bg-bg">
+      <header className="flex items-center justify-between px-5 pb-6 pt-5 text-white"
+              style={{ background: "linear-gradient(140deg, var(--deep), var(--accent))" }}>
+        <div>
+          <div className="text-[11px] font-bold tracking-[0.08em] opacity-75">HOMECARE</div>
+          <div className="mt-0.5 text-[19px] font-extrabold">Olá, {usuario?.usuNome?.split(" ")[0]}</div>
+        </div>
+        <button onClick={logout}
+                className="flex items-center gap-1.5 rounded-[20px] bg-white/20 px-3 py-1.5 text-[11.5px] font-semibold">
+          <LogOut size={13} /> sair
         </button>
       </header>
 
       <div className="flex-1 overflow-y-auto p-5">
-        <h2 className="text-xl font-bold tracking-tight text-slate-900">Olá, {usuario?.usuNome?.split(" ")[0]}</h2>
-        <p className="mb-5 text-sm text-slate-500">Selecione o paciente que você vai atender:</p>
-
-        {erro && <div className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-700 ring-1 ring-red-100">{erro}</div>}
+        <p className="mb-4 text-[12.5px] text-dim">Selecione o paciente que você vai atender:</p>
 
         {pacientes === null ? (
-          <p className="text-slate-500">Carregando…</p>
+          <p className="text-[12.5px] text-dim">Carregando…</p>
         ) : pacientes.length === 0 ? (
-          <div className="card p-6 text-center text-slate-500">
+          <div className="rounded-[16px] border border-border bg-panel p-6 text-center text-[12.5px] text-dim shadow-token">
             Você ainda não está vinculado a nenhum paciente. Procure a coordenação.
           </div>
         ) : (
           <div className="space-y-3">
-            {pacientes.map((p) => {
-              const ini = p.pacNome.split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
-              return (
-                <button
-                  key={p.pacId}
-                  onClick={() => escolher(p)}
-                  className="card card-hover flex w-full items-center gap-3 p-4 text-left"
-                >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-50 font-bold text-brand-700">
-                    {ini}
-                  </span>
-                  <div className="flex-1">
-                    <p className="font-semibold text-slate-800">{p.pacNome}</p>
-                    {p.pacDocumento && <p className="text-xs text-slate-500">{p.pacDocumento}</p>}
-                  </div>
-                  <span className="text-brand-500">›</span>
-                </button>
-              );
-            })}
+            {pacientes.map((p) => (
+              <button key={p.pacId} onClick={() => escolher(p)}
+                      className="flex w-full items-center gap-3 rounded-[16px] border border-border bg-panel p-4 text-left shadow-token transition hover:border-accent">
+                <span className="grid h-11 w-11 flex-none place-items-center rounded-full bg-mint text-[14px] font-bold text-accent">
+                  {iniciais(p.pacNome)}
+                </span>
+                <div className="flex-1">
+                  <p className="text-[14px] font-bold text-text">{p.pacNome}</p>
+                  {p.pacDocumento && <p className="mono text-[11.5px] text-faint">{p.pacDocumento}</p>}
+                </div>
+                <ChevronRight size={18} className="text-faint" />
+              </button>
+            ))}
           </div>
         )}
       </div>

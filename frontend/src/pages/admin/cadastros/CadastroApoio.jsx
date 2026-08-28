@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import api from "../../../api/client.js";
+import { Btn, Card, PageHeader } from "../../../components/ui.jsx";
+import { useToast } from "../../../components/Toast.jsx";
 
 export default function CadastroApoio() {
   const [dados, setDados] = useState({ unidades: [], fabricantes: [], grupos: [], subgrupos: [] });
-  const [erro, setErro] = useState("");
+  const toast = useToast();
 
   async function carregar() {
     const [u, f, g, s] = await Promise.all([
@@ -13,7 +14,10 @@ export default function CadastroApoio() {
     ]);
     setDados({ unidades: u.data, fabricantes: f.data, grupos: g.data, subgrupos: s.data });
   }
-  useEffect(() => { carregar().catch(() => setErro("Falha ao carregar.")); }, []);
+  useEffect(() => {
+    carregar().catch(() => toast.error("Falha ao carregar."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const grupoPorId = useMemo(
     () => Object.fromEntries(dados.grupos.map((g) => [g.gruId, g.gruNome])),
@@ -21,14 +25,10 @@ export default function CadastroApoio() {
   );
 
   return (
-    <div className="max-w-4xl space-y-6">
-      <div className="flex items-center gap-2 text-sm text-gray-500">
-        <Link to="/cadastros" className="hover:underline">Cadastros</Link> / <span>Unidades, marcas e grupos</span>
-      </div>
-      <h1 className="text-2xl font-bold text-gray-800">Tabelas de apoio</h1>
-      {erro && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</div>}
+    <div>
+      <PageHeader title="Unidades e grupos" subtitle="Tabelas de apoio para o cadastro de produtos" />
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-3.5 md:grid-cols-2">
         <Bloco titulo="Unidades" itens={dados.unidades}
           render={(u) => `${u.uniSigla} — ${u.uniDescricao}`}
           campos={[["uniSigla", "Sigla"], ["uniDescricao", "Descrição"]]}
@@ -56,32 +56,34 @@ export default function CadastroApoio() {
 
 function Bloco({ titulo, itens, render, campos, selectCampo, onCriar }) {
   const [form, setForm] = useState({});
-  const [erro, setErro] = useState("");
+  const toast = useToast();
 
   async function criar(e) {
     e.preventDefault();
-    setErro("");
     try {
       await onCriar(form);
       setForm({});
+      toast.success("Registro adicionado.");
     } catch (e2) {
-      setErro(e2.response?.data?.detail || "Falha ao salvar.");
+      toast.error(e2.response?.data?.detail || "Falha ao salvar.");
     }
   }
 
+  const inputCls =
+    "h-9 w-full rounded-lg border border-border bg-panel px-2.5 text-[12.5px] text-text outline-none placeholder:text-faint focus:border-accent";
+
   return (
-    <div className="rounded-2xl bg-white p-4 shadow-sm">
-      <p className="mb-2 font-semibold text-gray-700">{titulo}</p>
-      {erro && <p className="mb-2 text-sm text-red-700">{erro}</p>}
-      <ul className="mb-3 max-h-40 space-y-1 overflow-y-auto text-sm text-gray-600">
-        {itens.length === 0 ? <li className="text-gray-400">Vazio</li> :
-          itens.map((it, i) => <li key={i} className="rounded bg-gray-50 px-2 py-1">{render(it)}</li>)}
+    <Card className="p-4">
+      <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.08em] text-faint">{titulo}</p>
+      <ul className="mb-3 max-h-40 space-y-1 overflow-y-auto text-[12.5px] text-dim">
+        {itens.length === 0 ? <li className="text-faint">Vazio</li> :
+          itens.map((it, i) => <li key={i} className="rounded bg-panel2 px-2 py-1">{render(it)}</li>)}
       </ul>
       <form onSubmit={criar} className="space-y-2">
         {selectCampo && (
           <select required value={form[selectCampo.chave] || ""}
                   onChange={(e) => setForm((f) => ({ ...f, [selectCampo.chave]: e.target.value }))}
-                  className="w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+                  className={inputCls}>
             <option value="">{selectCampo.rotulo}…</option>
             {selectCampo.opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
           </select>
@@ -89,10 +91,10 @@ function Bloco({ titulo, itens, render, campos, selectCampo, onCriar }) {
         {campos.map(([chave, rotulo]) => (
           <input key={chave} required placeholder={rotulo} value={form[chave] || ""}
                  onChange={(e) => setForm((f) => ({ ...f, [chave]: e.target.value }))}
-                 className="w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm" />
+                 className={inputCls} />
         ))}
-        <button className="w-full rounded-lg bg-brand-600 py-1.5 text-sm font-semibold text-white">Adicionar</button>
+        <Btn type="submit" className="w-full">Adicionar</Btn>
       </form>
-    </div>
+    </Card>
   );
 }

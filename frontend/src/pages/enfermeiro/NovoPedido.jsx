@@ -1,141 +1,203 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Plus, ScanLine, Search, Trash2 } from "lucide-react";
 import api from "../../api/client.js";
 import ScannerModal from "../../components/ScannerModal.jsx";
 import { usePaciente } from "../../patient/PatientContext.jsx";
+import { useToast } from "../../components/Toast.jsx";
+
+const URGENCIAS = [
+  { id: "PADRAO", rotulo: "Padrão" },
+  { id: "RAPIDO", rotulo: "Rápido" },
+  { id: "EMERGENCIA", rotulo: "Emergência" },
+];
 
 export default function NovoPedido() {
   const { paciente } = usePaciente();
   const navigate = useNavigate();
   const [produtos, setProdutos] = useState([]);
-  const [produtoId, setProdutoId] = useState("");
-  const [quantidade, setQuantidade] = useState(1);
+  const [estoqueMap, setEstoqueMap] = useState({}); // proId -> {total, minimoSugerido, abaixo}
+  const [busca, setBusca] = useState("");
+  const [carrinho, setCarrinho] = useState([]); // {proId, nome, qty}
   const [urgencia, setUrgencia] = useState("PADRAO");
-  const [itens, setItens] = useState([]);
   const [scannerAberto, setScannerAberto] = useState(false);
-  const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
-    api.get("/produtos").then((r) => setProdutos(r.data)).catch(() => {});
-  }, []);
+    Promise.all([
+      api.get("/produtos"),
+      api.get(`/pacientes/${paciente.pacId}/estoque`).catch(() => ({ data: { itens: [] } })),
+    ])
+      .then(([p, e]) => {
+        setProdutos(p.data);
+        setEstoqueMap(Object.fromEntries((e.data.itens || []).map((i) => [i.produtoId, i])));
+      })
+      .catch(() => toast.error("Falha ao carregar produtos."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paciente.pacId]);
 
-  function adicionar(prodId, qtd) {
-    const prod = produtos.find((p) => p.proId === Number(prodId));
-    if (!prod || qtd <= 0) return;
-    setItens((atual) => {
-      const existe = atual.find((i) => i.produto_id === prod.proId);
-      if (existe) {
-        return atual.map((i) =>
-          i.produto_id === prod.proId ? { ...i, quantidade: i.quantidade + Number(qtd) } : i
-        );
-      }
-      return [...atual, { produto_id: prod.proId, quantidade: Number(qtd), nome: prod.proNome }];
+  function adicionar(prod, qtd = 1) {
+    if (!prod) return;
+    setCarrinho((c) => {
+      const existe = c.find((i) => i.proId === prod.proId);
+      if (existe) return c.map((i) => i.proId === prod.proId ? { ...i, qty: i.qty + qtd } : i);
+      return [...c, { proId: prod.proId, nome: prod.proNome, qty: qtd }];
     });
+    setBusca("");
+  }
+
+  function ajustar(proId, d) {
+    setCarrinho((c) =>
+      c.map((i) => i.proId === proId ? { ...i, qty: Math.max(0, i.qty + d) } : i).filter((i) => i.qty > 0)
+    );
   }
 
   async function bipou(ean) {
     setScannerAberto(false);
     try {
       const { data } = await api.get(`/produtos/por-ean/${ean}`);
-      adicionar(data.proId, 1);
+      adicionar({ proId: data.proId, proNome: data.proNome });
     } catch {
-      setErro(`Nenhum produto com o código ${ean}.`);
+      toast.error(`Nenhum produto com o código ${ean}.`);
     }
   }
 
-  async function sugerirFalta() {
-    setErro("");
-    try {
-      const { data } = await api.get(`/pacientes/${paciente.pacId}/estoque-baixo`);
-      data.filter((i) => i.abaixo && i.sugestaoRepor > 0).forEach((i) =>
-        adicionar(i.produtoId, i.sugestaoRepor)
-      );
-    } catch {
-      /* ignora */
-    }
-  }
+  // Resultados da busca por nome ou EAN (exclui o que já está no carrinho).
+  const resultados = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    if (!q) return [];
+    const noCarrinho = new Set(carrinho.map((i) => i.proId));
+    return produtos
+      .filter((p) => !noCarrinho.has(p.proId) &&
+        (p.proNome.toLowerCase().includes(q) || (p.proEan || "").includes(q)))
+      .slice(0, 8);
+  }, [busca, produtos, carrinho]);
+
+  const totalUnidades = carrinho.reduce((s, i) => s + i.qty, 0);
 
   async function enviar() {
-    setErro("");
-    if (itens.length === 0) return setErro("Adicione ao menos um item.");
+    if (carrinho.length === 0) return toast.error("Adicione ao menos um item.");
     setEnviando(true);
     try {
       await api.post("/requisicoes", {
         paciente_id: paciente.pacId,
         urgencia,
-        itens: itens.map(({ produto_id, quantidade }) => ({ produto_id, quantidade })),
+        itens: carrinho.map((i) => ({ produto_id: i.proId, quantidade: i.qty })),
       });
-      navigate("/", { replace: true });
+      toast.success("Pedido enviado.");
+      navigate("/pedidos/historico", { replace: true });
     } catch (e) {
-      setErro(e.response?.data?.detail || "Não foi possível criar o pedido.");
+      toast.error(e.response?.data?.detail || "Não foi possível criar o pedido.");
     } finally {
       setEnviando(false);
     }
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-full flex-col animate-[fadein_.2s_ease]">
       {scannerAberto && <ScannerModal onDetected={bipou} onClose={() => setScannerAberto(false)} />}
 
-      <h1 className="text-xl font-bold text-gray-800">Realizar pedido</h1>
-      {erro && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</div>}
-
-      <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <label className="mb-1 block text-sm font-medium text-gray-700">Urgência</label>
-        <select value={urgencia} onChange={(e) => setUrgencia(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2">
-          <option value="PADRAO">Padrão</option>
-          <option value="RAPIDO">Rápido</option>
-          <option value="EMERGENCIA">Emergência</option>
-        </select>
-      </div>
-
-      <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-sm font-semibold text-gray-700">Itens</span>
-          <div className="flex gap-2">
-            <button onClick={sugerirFalta} className="rounded-lg bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">
-              Itens em falta
+      {/* Cabeçalho fixo: urgência + busca */}
+      <div className="flex-none border-b border-hair bg-panel px-3.5 py-3">
+        <div className="mb-2.5 flex items-center gap-1 rounded-[10px] border border-border bg-panel2 p-0.5 text-[12px] font-semibold">
+          {URGENCIAS.map((u) => (
+            <button key={u.id} onClick={() => setUrgencia(u.id)}
+                    className="flex-1 rounded-lg py-1.5 transition"
+                    style={urgencia === u.id ? { background: "var(--accent)", color: "#fff" } : { color: "var(--dim)" }}>
+              {u.rotulo}
             </button>
-            <button onClick={() => setScannerAberto(true)} className="rounded-lg bg-gray-800 px-2 py-1 text-xs font-semibold text-white">
-              Bipar
-            </button>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search size={15} strokeWidth={1.8} className="pointer-events-none absolute left-2.5 top-[11px] text-faint" />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus
+                   placeholder="Buscar por nome ou código de barras…"
+                   className="h-[38px] w-full rounded-lg border border-border bg-panel pl-8 pr-3 text-[13px] text-text outline-none placeholder:text-faint focus:border-accent" />
           </div>
+          <button onClick={() => setScannerAberto(true)}
+                  className="flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-[12.5px] font-bold text-white transition hover:brightness-105">
+            <ScanLine size={16} strokeWidth={2} /> Bipar
+          </button>
         </div>
-
-        <div className="mb-3 flex gap-2">
-          <select value={produtoId} onChange={(e) => setProdutoId(e.target.value)}
-                  className="flex-1 rounded-lg border border-gray-300 px-2 py-2 text-sm">
-            <option value="">Produto…</option>
-            {produtos.map((p) => <option key={p.proId} value={p.proId}>{p.proNome}</option>)}
-          </select>
-          <input type="number" min="1" value={quantidade} onChange={(e) => setQuantidade(e.target.value)}
-                 className="w-16 rounded-lg border border-gray-300 px-2 py-2 text-sm" />
-          <button onClick={() => { adicionar(produtoId, quantidade); setProdutoId(""); setQuantidade(1); }}
-                  className="rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white">+</button>
-        </div>
-
-        {itens.length === 0 ? (
-          <p className="text-sm text-gray-400">Nenhum item.</p>
-        ) : (
-          <ul className="space-y-1">
-            {itens.map((it) => (
-              <li key={it.produto_id} className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm">
-                <span className="text-gray-800">{it.nome} <span className="text-gray-500">× {it.quantidade}</span></span>
-                <button onClick={() => setItens((a) => a.filter((x) => x.produto_id !== it.produto_id))} className="text-red-500">
-                  remover
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
 
-      <button onClick={enviar} disabled={enviando}
-              className="w-full rounded-lg bg-brand-600 py-2.5 font-semibold text-white disabled:opacity-60">
-        {enviando ? "Enviando…" : "Enviar pedido"}
-      </button>
+      <div className="scr flex-1 overflow-y-auto px-3.5 py-3">
+        {/* Resultados da busca */}
+        {busca.trim() && (
+          <div className="mb-4">
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-faint">Resultados</div>
+            {resultados.length === 0 ? (
+              <p className="rounded-[12px] border border-dashed border-border bg-panel p-4 text-center text-[12.5px] text-faint">
+                Nenhum produto encontrado para “{busca}”.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {resultados.map((p) => {
+                  const est = estoqueMap[p.proId];
+                  return (
+                    <button key={p.proId} onClick={() => adicionar(p)}
+                            className="flex w-full items-center gap-3 rounded-[12px] border border-border bg-panel p-3 text-left shadow-token transition hover:border-accent">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13.5px] font-semibold text-text">{p.proNome}</div>
+                        <div className="mt-px text-[11.5px] text-dim">
+                          {p.proEan ? <span className="mono">{p.proEan}</span> : <span className="text-faint">sem código</span>}
+                          {est && <> · em casa <b className="num" style={{ color: est.abaixo ? "var(--warn)" : "var(--text)" }}>{est.total}</b></>}
+                        </div>
+                      </div>
+                      <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-mint text-accent">
+                        <Plus size={17} strokeWidth={2.2} />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Carrinho */}
+        <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-faint">No pedido</div>
+        {carrinho.length === 0 ? (
+          <div className="rounded-[14px] border border-dashed border-border bg-panel p-8 text-center text-[12.5px] text-faint">
+            Use a busca ou o leitor para adicionar itens.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {carrinho.map((i) => (
+              <div key={i.proId} className="flex items-center gap-3 rounded-[14px] border border-border bg-panel p-3 shadow-token"
+                   style={{ borderColor: "var(--accent)", background: "color-mix(in srgb, var(--accent) 5%, var(--panel))" }}>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-bold text-text">{i.nome}</div>
+                </div>
+                <div className="flex flex-none items-center overflow-hidden rounded-[11px] border border-border bg-panel">
+                  <button onClick={() => ajustar(i.proId, -1)} className="grid h-[38px] w-9 place-items-center text-[20px] font-semibold text-dim transition hover:bg-panel3">−</button>
+                  <span className="num grid h-[38px] w-9 place-items-center border-x border-border text-[14px] font-bold text-accent">{i.qty}</span>
+                  <button onClick={() => ajustar(i.proId, 1)} className="grid h-[38px] w-9 place-items-center text-[20px] font-semibold text-accent transition hover:bg-panel3">+</button>
+                </div>
+                <button onClick={() => setCarrinho((c) => c.filter((x) => x.proId !== i.proId))}
+                        className="grid h-9 w-9 flex-none place-items-center rounded-lg text-faint transition hover:bg-panel3 hover:text-danger">
+                  <Trash2 size={16} strokeWidth={1.8} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="h-2" />
+      </div>
+
+      {/* Rodapé fixo */}
+      <div className="flex flex-none items-center gap-3 border-t border-hair bg-panel px-3.5 py-3">
+        <div className="flex-1">
+          <div className="text-[11.5px] text-dim">{carrinho.length} {carrinho.length === 1 ? "item" : "itens"}</div>
+          <div className="num text-[15px] font-extrabold text-text">{totalUnidades} un.</div>
+        </div>
+        <button onClick={enviar} disabled={enviando || carrinho.length === 0}
+                className="rounded-[12px] bg-accent px-6 py-3 text-[14px] font-bold text-white transition hover:brightness-105 disabled:opacity-50">
+          {enviando ? "Enviando…" : "Enviar pedido"}
+        </button>
+      </div>
     </div>
   );
 }

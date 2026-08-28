@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import api from "../../api/client.js";
+import { Card, EmptyState, PageHeader, Select, SkeletonList } from "../../components/ui.jsx";
 
 const STATUS_ROTULO = {
-  PEDIDO: "Aguardando", ENVIADO: "Em trânsito", ENTREGUE: "Entregue",
+  PEDIDO: "Aguardando", SEPARADO: "Em separação", ENVIADO: "Em trânsito", ENTREGUE: "Entregue",
   CONFIRMADO: "Confirmado", CONFIRMADO_COM_FALTA: "Com falta", RECUSADO: "Recusado",
 };
 
@@ -16,12 +17,14 @@ export default function Relatorios() {
   const [aba, setAba] = useState("requisicoes");
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-bold text-gray-800">Relatórios</h1>
-      <div className="flex gap-2 border-b border-gray-200">
+    <div>
+      <PageHeader title="Relatórios" subtitle="Indicadores de operação e rastreabilidade" />
+      <div className="mb-4 flex items-center gap-0.5 border-b border-border">
         {ABAS.map((a) => (
           <button key={a.id} onClick={() => setAba(a.id)}
-                  className={`px-4 py-2 text-sm font-medium ${aba === a.id ? "border-b-2 border-brand-600 text-brand-700" : "text-gray-500"}`}>
+                  className={`-mb-px px-3.5 py-2 text-[12.5px] font-semibold transition ${
+                    aba === a.id ? "border-b-2 border-accent text-accent" : "text-dim hover:text-text"
+                  }`}>
             {a.rotulo}
           </button>
         ))}
@@ -36,12 +39,12 @@ export default function Relatorios() {
 function RelRequisicoes() {
   const [dados, setDados] = useState(null);
   useEffect(() => { api.get("/relatorios/requisicoes").then((r) => setDados(r.data)); }, []);
-  if (!dados) return <p className="text-gray-500">Carregando…</p>;
+  if (!dados) return <Carregando />;
   return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-      <Card titulo="Total de requisições" valor={dados.total} />
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <KpiCard titulo="Total de requisições" valor={dados.total} />
       {Object.entries(dados.porStatus).map(([s, n]) => (
-        <Card key={s} titulo={STATUS_ROTULO[s] || s} valor={n} />
+        <KpiCard key={s} titulo={STATUS_ROTULO[s] || s} valor={n} />
       ))}
     </div>
   );
@@ -50,24 +53,41 @@ function RelRequisicoes() {
 function RelEntregas() {
   const [linhas, setLinhas] = useState(null);
   useEffect(() => { api.get("/relatorios/entregas").then((r) => setLinhas(r.data)); }, []);
-  if (!linhas) return <p className="text-gray-500">Carregando…</p>;
+  if (!linhas) return <Carregando />;
   if (linhas.length === 0) return <Vazio />;
   return (
-    <Tabela cabecalho={["#", "Paciente", "Status", "Itens", "Com falta"]}>
-      {linhas.map((e) => (
-        <tr key={e.reqId} className="border-t border-gray-100">
-          <td className="px-4 py-2">{e.reqId}</td>
-          <td className="px-4 py-2 text-gray-800">{e.paciente}</td>
-          <td className="px-4 py-2">
-            <span className={e.status === "CONFIRMADO_COM_FALTA" ? "text-amber-700" : "text-green-700"}>
-              {STATUS_ROTULO[e.status]}
-            </span>
-          </td>
-          <td className="px-4 py-2">{e.itens}</td>
-          <td className="px-4 py-2">{e.itensComFalta > 0 ? e.itensComFalta : "—"}</td>
-        </tr>
-      ))}
-    </Tabela>
+    <>
+      <div className="space-y-2 sm:hidden">
+        {linhas.map((e) => (
+          <div key={e.reqId} className="rounded-[12px] border border-border bg-panel p-3 shadow-token">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-text">{e.paciente}</span>
+              <span className="mono text-dim">#{e.reqId}</span>
+            </div>
+            <div className="mt-1 flex flex-wrap gap-x-3 text-[11.5px] text-dim">
+              <span style={{ color: e.status === "CONFIRMADO_COM_FALTA" ? "var(--warn)" : "var(--ok)" }}>{STATUS_ROTULO[e.status]}</span>
+              <span>{e.itens} itens</span>
+              {e.itensComFalta > 0 && <span className="text-warn">{e.itensComFalta} c/ falta</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden sm:block">
+        <Tabela cols="60px 1fr 130px 70px 90px" cabecalho={["#", "Paciente", "Status", "Itens", "Com falta"]}>
+          {linhas.map((e) => (
+            <Linha key={e.reqId} cols="60px 1fr 130px 70px 90px">
+              <span className="mono text-dim">#{e.reqId}</span>
+              <span className="font-semibold text-text">{e.paciente}</span>
+              <span style={{ color: e.status === "CONFIRMADO_COM_FALTA" ? "var(--warn)" : "var(--ok)" }}>
+                {STATUS_ROTULO[e.status]}
+              </span>
+              <span className="num">{e.itens}</span>
+              <span className="num">{e.itensComFalta > 0 ? e.itensComFalta : "—"}</span>
+            </Linha>
+          ))}
+        </Tabela>
+      </div>
+    </>
   );
 }
 
@@ -79,52 +99,79 @@ function RelMovimentacoes() {
   }, [tipo]);
   return (
     <div className="space-y-3">
-      <select value={tipo} onChange={(e) => setTipo(e.target.value)}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+      <Select className="w-auto" value={tipo} onChange={(e) => setTipo(e.target.value)}>
         <option value="">Todos os tipos</option>
         {["ENTRADA", "SAIDA", "TRANSFERENCIA", "BAIXA", "AJUSTE"].map((t) => <option key={t}>{t}</option>)}
-      </select>
-      {!linhas ? <p className="text-gray-500">Carregando…</p> : linhas.length === 0 ? <Vazio /> : (
-        <Tabela cabecalho={["Tipo", "Produto", "Lote", "Qtd", "Origem→Destino", "Usuário", "Data"]}>
-          {linhas.map((m) => (
-            <tr key={m.movId} className="border-t border-gray-100">
-              <td className="px-4 py-2 font-medium text-gray-700">{m.tipo}</td>
-              <td className="px-4 py-2 text-gray-800">{m.produtoNome}</td>
-              <td className="px-4 py-2 text-gray-600">{m.loteNumero}</td>
-              <td className="px-4 py-2">{m.quantidade}</td>
-              <td className="px-4 py-2 text-gray-600">{(m.origem || "—") + " → " + (m.destino || "—")}</td>
-              <td className="px-4 py-2 text-gray-600">{m.usuario}</td>
-              <td className="px-4 py-2 text-gray-500">{new Date(m.dataHora).toLocaleString("pt-BR")}</td>
-            </tr>
-          ))}
-        </Tabela>
+      </Select>
+      {!linhas ? <Carregando /> : linhas.length === 0 ? <Vazio /> : (
+        <>
+          <div className="space-y-2 sm:hidden">
+            {linhas.map((m) => (
+              <div key={m.movId} className="rounded-[12px] border border-border bg-panel p-3 shadow-token">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-text">{m.tipo}</span>
+                  <span className="num font-bold text-text">{m.quantidade}</span>
+                </div>
+                <div className="mt-0.5 text-[12px] text-text">{m.produtoNome} <span className="mono text-dim">· {m.loteNumero}</span></div>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-dim">
+                  <span>{(m.origem || "—") + " → " + (m.destino || "—")}</span>
+                  <span>{m.usuario}</span>
+                  <span className="mono text-faint">{new Date(m.dataHora).toLocaleString("pt-BR")}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden sm:block">
+            <Tabela cols="110px 1fr 100px 60px 1fr 120px 150px"
+                    cabecalho={["Tipo", "Produto", "Lote", "Qtd", "Origem → Destino", "Usuário", "Data"]}>
+              {linhas.map((m) => (
+                <Linha key={m.movId} cols="110px 1fr 100px 60px 1fr 120px 150px">
+                  <span className="font-semibold text-text">{m.tipo}</span>
+                  <span className="text-text">{m.produtoNome}</span>
+                  <span className="mono text-dim">{m.loteNumero}</span>
+                  <span className="num">{m.quantidade}</span>
+                  <span className="text-dim">{(m.origem || "—") + " → " + (m.destino || "—")}</span>
+                  <span className="text-dim">{m.usuario}</span>
+                  <span className="mono text-faint">{new Date(m.dataHora).toLocaleString("pt-BR")}</span>
+                </Linha>
+              ))}
+            </Tabela>
+          </div>
+        </>
       )}
     </div>
   );
 }
 
-function Card({ titulo, valor }) {
+function KpiCard({ titulo, valor }) {
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm">
-      <p className="text-sm text-gray-500">{titulo}</p>
-      <p className="mt-1 text-3xl font-bold text-gray-800">{valor}</p>
+    <Card className="p-4">
+      <p className="text-[12px] text-dim">{titulo}</p>
+      <p className="num mt-1 text-[28px] font-extrabold text-text">{valor}</p>
+    </Card>
+  );
+}
+
+function Tabela({ cols, cabecalho, children }) {
+  return (
+    <Card className="overflow-x-auto">
+      <div className="grid border-b border-hair bg-panel2 px-4 py-[9px] text-[10.5px] font-bold uppercase tracking-[0.04em] text-faint"
+           style={{ gridTemplateColumns: cols, minWidth: 640 }}>
+        {cabecalho.map((c) => <span key={c}>{c}</span>)}
+      </div>
+      <div style={{ minWidth: 640 }}>{children}</div>
+    </Card>
+  );
+}
+
+function Linha({ cols, children }) {
+  return (
+    <div className="grid items-center border-b border-hair px-4 py-[10px] text-[12.5px] last:border-b-0 hover:bg-panel2"
+         style={{ gridTemplateColumns: cols }}>
+      {children}
     </div>
   );
 }
 
-function Tabela({ cabecalho, children }) {
-  return (
-    <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
-      <table className="w-full text-sm">
-        <thead className="bg-gray-50 text-left text-gray-500">
-          <tr>{cabecalho.map((c) => <th key={c} className="px-4 py-2">{c}</th>)}</tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
-  );
-}
-
-function Vazio() {
-  return <p className="rounded-2xl bg-white p-6 text-center text-gray-500 shadow-sm">Sem dados.</p>;
-}
+function Carregando() { return <SkeletonList rows={5} />; }
+function Vazio() { return <EmptyState titulo="Sem dados" descricao="Não há registros para este relatório no momento." />; }

@@ -1,23 +1,32 @@
 import { Link } from "react-router-dom";
+import { Boxes, Pill, Tags, Truck, UserCog, Users } from "lucide-react";
+import { PageHeader } from "../../../components/ui.jsx";
 
 const itens = [
-  { to: "/cadastros/pacientes", titulo: "Pacientes", desc: "Cadastro e vínculo de enfermeiros" },
-  { to: "/cadastros/produtos", titulo: "Produtos", desc: "Medicamentos e materiais" },
-  { to: "/cadastros/apoio", titulo: "Unidades, marcas e grupos", desc: "Tabelas de apoio do produto" },
-  { to: "/cadastros/lotes", titulo: "Lotes", desc: "Controle de lote e validade" },
-  { to: "/cadastros/fornecedores", titulo: "Fornecedores", desc: "Cadastro de fornecedores" },
-  { to: "/cadastros/usuarios", titulo: "Usuários", desc: "Acesso e perfis (RBAC)" },
+  { to: "/cadastros/pacientes", titulo: "Pacientes", desc: "Cadastro e vínculo de enfermeiros", Icone: Users },
+  { to: "/cadastros/produtos", titulo: "Produtos", desc: "Medicamentos e materiais", Icone: Pill },
+  { to: "/cadastros/apoio", titulo: "Unidades, marcas e grupos", desc: "Tabelas de apoio do produto", Icone: Tags },
+  { to: "/cadastros/lotes", titulo: "Lotes", desc: "Controle de lote e validade", Icone: Boxes },
+  { to: "/cadastros/fornecedores", titulo: "Fornecedores", desc: "Cadastro de fornecedores", Icone: Truck },
+  { to: "/cadastros/usuarios", titulo: "Usuários", desc: "Acesso e perfis (RBAC)", Icone: UserCog },
 ];
 
 export default function CadastrosHome() {
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-gray-800">Cadastros</h1>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-        {itens.map((i) => (
-          <Link key={i.to} to={i.to} className="rounded-2xl bg-white p-5 shadow-sm hover:shadow">
-            <p className="font-semibold text-gray-800">{i.titulo}</p>
-            <p className="mt-1 text-sm text-gray-500">{i.desc}</p>
+    <div>
+      <PageHeader title="Cadastros" subtitle="Tabelas base do sistema" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {itens.map(({ to, titulo, desc, Icone }) => (
+          <Link key={to} to={to}
+                className="flex items-start gap-3 rounded-[11px] border border-border bg-panel p-4 shadow-token transition hover:border-accent">
+            <span className="grid h-[34px] w-[34px] flex-none place-items-center rounded-lg"
+                  style={{ color: "var(--accent)", background: "color-mix(in srgb, var(--accent) 14%, transparent)" }}>
+              <Icone size={18} strokeWidth={1.8} />
+            </span>
+            <div>
+              <p className="text-[13.5px] font-bold text-text">{titulo}</p>
+              <p className="mt-0.5 text-[12px] text-dim">{desc}</p>
+            </div>
           </Link>
         ))}
       </div>

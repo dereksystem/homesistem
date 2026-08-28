@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { AlertTriangle, Boxes } from "lucide-react";
 import api from "../../api/client.js";
 import { usePaciente } from "../../patient/PatientContext.jsx";
+import { Badge } from "../../components/ui.jsx";
+
+const fmt = (d) => new Date(d + "T00:00:00").toLocaleDateString("pt-BR");
 
 export default function EstoquePaciente() {
   const { paciente } = usePaciente();
@@ -15,70 +19,77 @@ export default function EstoquePaciente() {
       .catch(() => setErro("Não foi possível carregar o estoque."));
   }, [paciente.pacId]);
 
-  if (erro) return <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</div>;
-  if (!estoque) return <p className="text-gray-500">Carregando…</p>;
+  if (erro) return <div className="m-3.5 rounded-lg border border-danger bg-danger-bg p-3 text-sm text-danger">{erro}</div>;
+  if (!estoque) return <p className="p-4 text-[12.5px] text-dim">Carregando…</p>;
 
   const abaixo = estoque.itens.filter((i) => i.abaixo).length;
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-bold text-gray-800">Estoque do paciente</h1>
-      <p className="text-sm text-gray-500">Medicamentos disponíveis na casa de {paciente.pacNome}.</p>
+    <div className="p-3.5 pb-5 animate-[fadein_.2s_ease]">
+      <div className="mb-3.5 flex items-center gap-3">
+        <span className="grid h-[38px] w-[38px] place-items-center rounded-[12px] bg-mint text-accent">
+          <Boxes size={20} strokeWidth={1.7} />
+        </span>
+        <div>
+          <div className="text-base font-extrabold text-text">Estoque do paciente</div>
+          <div className="text-[12px] text-dim">{paciente.pacNome} · {estoque.itens.length} itens na casa</div>
+        </div>
+      </div>
 
       {abaixo > 0 && (
-        <div className="flex items-center justify-between rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
-          <span>{abaixo} item(ns) abaixo do mínimo.</span>
-          <Link to="/pedidos/novo" className="font-semibold underline">Pedir reposição</Link>
-        </div>
+        <Link to="/pedidos/novo"
+              className="mb-3 flex items-center justify-between rounded-[12px] border border-warn bg-warn-bg p-3 text-[12.5px] text-warn">
+          <span className="flex items-center gap-2 font-semibold">
+            <AlertTriangle size={15} strokeWidth={1.9} /> {abaixo} item(ns) abaixo do mínimo
+          </span>
+          <span className="font-bold underline">Pedir reposição</span>
+        </Link>
       )}
 
       {estoque.itens.length === 0 ? (
-        <div className="rounded-2xl bg-white p-6 text-center text-gray-500 shadow-sm">
+        <div className="rounded-[16px] border border-border bg-panel p-6 text-center text-[12.5px] text-dim shadow-token">
           Nenhum medicamento no estoque.
         </div>
       ) : (
-        estoque.itens.map((it) => (
-          <div key={it.produtoId} className="rounded-2xl bg-white p-4 shadow-sm">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="font-semibold text-gray-800">{it.produtoNome}</p>
-                {it.minimoSugerido != null && (
-                  <p className="text-xs text-gray-500">mínimo sugerido: {it.minimoSugerido}</p>
-                )}
+        <div className="space-y-2.5">
+          {estoque.itens.map((it) => (
+            <div key={it.produtoId} className="rounded-[16px] border border-border bg-panel p-3.5 shadow-token"
+                 style={it.abaixo ? { borderColor: "var(--warn)" } : undefined}>
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-[14px] font-bold text-text">{it.produtoNome}</p>
+                  {it.minimoSugerido != null && (
+                    <p className="text-[11.5px] text-faint">mínimo sugerido: {it.minimoSugerido}</p>
+                  )}
+                </div>
+                <div className="text-right">
+                  <p className="num text-[18px] font-extrabold" style={{ color: it.abaixo ? "var(--warn)" : "var(--text)" }}>
+                    {it.total}
+                  </p>
+                  {it.abaixo && <Badge cor="var(--warn)" bg="var(--warn-bg)">REPOR</Badge>}
+                </div>
               </div>
-              <div className="text-right">
-                <p className={`text-lg font-bold ${it.abaixo ? "text-amber-600" : "text-gray-800"}`}>
-                  {it.total}
-                </p>
-                {it.abaixo && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                    repor
-                  </span>
-                )}
-              </div>
-            </div>
 
-            {it.lotes.length > 0 && (
-              <ul className="mt-2 space-y-1 border-t border-gray-100 pt-2">
-                {it.lotes.map((l, idx) => {
-                  const vencido = l.diasParaVencer < 0;
-                  const proximo = l.diasParaVencer >= 0 && l.diasParaVencer <= 30;
-                  return (
-                    <li key={idx} className="flex justify-between text-xs">
-                      <span className="text-gray-600">
-                        Lote {l.loteNumero} · {l.quantidade}
-                      </span>
-                      <span className={vencido ? "text-red-600" : proximo ? "text-amber-700" : "text-gray-500"}>
-                        {new Date(l.validade + "T00:00:00").toLocaleDateString("pt-BR")}
-                        {vencido ? " (vencido)" : proximo ? ` (${l.diasParaVencer}d)` : ""}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        ))
+              {it.lotes.length > 0 && (
+                <ul className="mt-2.5 space-y-1 border-t border-hair pt-2.5">
+                  {it.lotes.map((l, idx) => {
+                    const vencido = l.diasParaVencer < 0;
+                    const proximo = l.diasParaVencer >= 0 && l.diasParaVencer <= 30;
+                    const cor = vencido ? "var(--danger)" : proximo ? "var(--warn)" : "var(--faint)";
+                    return (
+                      <li key={idx} className="flex justify-between text-[11.5px]">
+                        <span className="mono text-dim">Lote {l.loteNumero} · {l.quantidade}</span>
+                        <span className="mono" style={{ color: cor }}>
+                          {fmt(l.validade)}{vencido ? " (vencido)" : proximo ? ` (${l.diasParaVencer}d)` : ""}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );
