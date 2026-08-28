@@ -91,7 +91,7 @@ homecare/
 
 Roadmap das Fases 1–5 concluído (auth/RBAC, CRUDs, estoque/FEFO, NF-e, requisições com
 recebimento em trânsito, dashboard/kanban, WebSocket, relatórios, log de auditoria, pedido
-de compra). **~123 endpoints REST + WebSocket · 64 testes.**
+de compra). **~123 endpoints REST + WebSocket · 81 testes.**
 
 - **Cadastro de Paciente** reformulado em 6 abas: Principal (dados + endereço), Enfermeiro
   (vínculos + Escala/plantão por regime 12x36/24x48/24x72/24x24 com substituição/exclusão/
@@ -117,11 +117,29 @@ de compra). **~123 endpoints REST + WebSocket · 64 testes.**
 - **Botão de informação por tela** (ⓘ no topo): textos centralizados em `frontend/src/pageInfo.js`
   (`PageInfoButton`). **Convenção:** ao criar ou mudar a função de uma tela, atualize a entrada
   correspondente nesse arquivo para a descrição não ficar desatualizada.
+- **Confiabilidade de estoque e alertas:** o motor FEFO (`estoque_service.py`) nunca dispensa
+  lote vencido — vale para separação de requisição, administração na casa e registro de perda,
+  sem exceção; quando o envio tem cobertura mínima de validade (`Requisicao.reqCoberturaDias`,
+  vinda do kit ou de prescrição com período), roda em **dois passes** (lotes que cobrem o período
+  primeiro, depois os de validade curta) em vez de filtro rígido, para não deixar o estoque curto
+  apodrecer. As linhas de saldo são travadas (`SELECT ... FOR UPDATE`) durante a movimentação para
+  duas separações simultâneas não perderem uma baixa. Lote vencido vai para **quarentena**
+  (`Local` global tipo `BLOQUEIO`, movimentação tipo `BLOQUEIO`): bloqueio **automático** na
+  farmácia central pela varredura diária do agendador (`vencidos_service.py`); na casa do
+  paciente a varredura só **alerta** (`VENCIDO_NA_CASA`) — o saldo só sai quando o enfermeiro
+  confirma pela tela **Retirar vencidos** (`frontend/src/pages/enfermeiro/RetirarVencidos.jsx`).
+  O WebSocket de alertas (`frontend/src/alerts/AlertsContext.jsx`) reconecta com backoff
+  exponencial (1s→30s com jitter), mantém heartbeat ping/pong para detectar conexão morta que o
+  `onclose` não vê, e reconcilia a lista a cada 60s; o indicador tem três estados (ao vivo /
+  reconectando / offline).
 - **Banco:** **PostgreSQL** (migrado do SQL Server). O `database/schema.sql` é a fonte da
-  verdade (DDL puro, **identificadores entre aspas** para casar com o case que o ORM gera).
-  As migrations T-SQL em `database/migrations/*.sql` são **históricas** (pré-migração) — ao
-  mudar o modelo, atualize o `schema.sql` e o modelo SQLAlchemy. Conexão: `postgresql+psycopg`
-  (vars `DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD` no `.env`).
+  verdade (DDL puro, **identificadores entre aspas** para casar com o case que o ORM gera), mas
+  **só serve para banco novo** — começa com `DROP TABLE ... CASCADE` e apaga tudo se rodado num
+  banco em uso. Para atualizar um banco existente, use os scripts aditivos/idempotentes em
+  `database/atualizacoes/*.sql`. As migrations T-SQL em `database/migrations/*.sql` são
+  **históricas** (pré-migração) — ao mudar o modelo, atualize o `schema.sql`, o modelo SQLAlchemy
+  e, se o banco de destino já tiver dados, acrescente um script em `database/atualizacoes/`.
+  Conexão: `postgresql+psycopg` (vars `DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD` no `.env`).
 - **Rodar (Windows):** `Iniciar/iniciar.bat`. O backend roda em `:8000`; se iniciado sem
   `--reload`, reinicie-o após mudanças de código.
 

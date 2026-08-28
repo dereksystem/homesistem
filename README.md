@@ -5,7 +5,7 @@ farmácia central com os estoques nas casas dos pacientes. Conecta o **enfermeir
 (app mobile/PWA) com a **equipe da farmácia** (painel administrativo desktop) em tempo real.
 
 > Status: backend + frontend completos, rodando contra PostgreSQL.
-> **~123 endpoints REST + WebSocket · 64 testes automatizados.**
+> **~123 endpoints REST + WebSocket · 81 testes automatizados.**
 > Módulo de **Cadastro de Estoque/Produto** completo (Fases 1–4) e **Kit periódico** do paciente
 > (gera requisição agendada — agendador interno no backend, sem cron externo). A **Casa** do paciente
 > é criada automaticamente. Interface **responsiva** (admin acessível em qualquer dispositivo) com
@@ -39,8 +39,10 @@ farmácia central com os estoques nas casas dos pacientes. Conecta o **enfermeir
 - **Seleção do paciente** que vai atender (auto se houver só um vínculo).
 - **Home do paciente** (card hero): dados, pedidos em aberto e **alertas de estoque baixo**.
 - **Menu (drawer)**: Administrar medicamento (por **scanner**) + histórico · **Registrar perda**
-  de dosagem · Estoque do paciente · Cadastro de receita · Pedido (**busca por nome/código de
-  barras** ou scanner · **receber item a item** · histórico) · Alertas · Perfil.
+  de dosagem · **Retirar vencidos** (lotes vencidos que ainda estão na casa: o enfermeiro separa
+  fisicamente, marca a quantidade e confirma — só então o saldo sai da casa e vai para a
+  quarentena da farmácia) · Estoque do paciente · Cadastro de receita · Pedido (**busca por
+  nome/código de barras** ou scanner · **receber item a item** · histórico) · Alertas · Perfil.
 - **Recebimento "em trânsito"**: o estoque só entra na Casa quando o enfermeiro confere
   cada item; total / parcial (com faltantes) / recusa — sempre gerando alerta.
 - **RBAC por paciente**: só acessa pacientes a que está vinculado.
@@ -60,7 +62,10 @@ farmácia central com os estoques nas casas dos pacientes. Conecta o **enfermeir
     usar arquivada como base e **criar solicitação** (requisição) a partir da prescrição.
   - **Kit** — kit enviado periodicamente ao paciente: itens (produto + quantidade) e período
     (semanal/quinzenal/mensal ou personalizado). Gera **requisição agendada** a cada período
-    (botão "gerar agora" + job diário `processar_kits.py`).
+    (botão "gerar agora" + job diário `processar_kits.py`). Cada envio exige lote com validade
+    que cubra o período do kit (prescrição com período ativo exige o mesmo, pelos dias restantes);
+    se nenhum lote cobrir, o envio **não é recusado** — sai mesmo assim e dispara o alerta
+    `ENVIO_VALIDADE_CURTA`.
   - **Envios** — solicitações do paciente filtradas por período.
   - **Perdas** — perdas de dosagem lançadas pelo enfermeiro (com baixa FEFO).
 - **Cadastro · Estoque** (módulo de produto):
@@ -74,7 +79,13 @@ farmácia central com os estoques nas casas dos pacientes. Conecta o **enfermeir
     período/tipo + resumo por tipo + impressão).
   - Sub-cadastros: **Unidade** (com ativo), **Forma farmacêutica**, **Lab/Fabricante**, **Grupo**, **Sub grupo**.
 - **Demais cadastros**: fornecedores, usuários (+ grupo).
-- **Estoque (operação)**: entrada com XML (NF-e), entrada manual, saldo e validade. Motor **FEFO**.
+- **Estoque (operação)**: entrada com XML (NF-e), entrada manual, saldo e validade. Motor **FEFO**
+  — nunca dispensa lote vencido (separação de requisição, administração na casa e registro de
+  perda), com trava de linha de saldo (`SELECT ... FOR UPDATE`) para duas separações simultâneas
+  não perderem uma baixa. Lote vencido vai para **quarentena** (almoxarifado global, movimentação
+  rastreada própria): bloqueio **automático** na farmácia central (varredura diária); na casa do
+  paciente a varredura só **alerta** (`VENCIDO_NA_CASA`) — o saldo sai quando o enfermeiro confirma
+  pela tela "Retirar vencidos".
 - **Movimentação**: pedidos de compra. **Relatórios**: requisições, entregas, movimentações.
 - **Configurações**: **Grupos de Acesso** e **Log de auditoria**.
 
@@ -116,6 +127,18 @@ cd ../frontend
 npm install
 npm run dev                   # http://localhost:5173  (proxy /api -> :8000)
 ```
+
+### Banco: criar do zero × atualizar banco existente
+
+- **Banco novo** (sem dados): aplique `database/schema.sql` — é a fonte da verdade do schema.
+- **Banco que já tem dados** (desenvolvimento, homologação, produção): **nunca** rode o
+  `schema.sql` nele. Ele começa com `DROP TABLE ... CASCADE` — aplicado a um banco em uso, **apaga
+  todos os dados**. Em vez disso, rode os scripts aditivos e idempotentes em
+  `database/atualizacoes/*.sql` (rodar duas vezes não causa erro nem duplica nada), por exemplo:
+  ```bash
+  psql -U postgres -d homecare -f database/atualizacoes/2026-08-28-confiabilidade-estoque.sql
+  ```
+  Cada script documenta no próprio cabeçalho o que muda e por quê.
 
 ### Acessar pela rede local (celular/tablet/outro PC)
 
@@ -169,7 +192,7 @@ recomendada (funciona em Android e iOS): **mkcert**.
 ```bash
 cd backend
 pip install -r requirements-dev.txt
-pytest          # 64 testes
+pytest          # 81 testes
 ```
 A suíte cria um banco isolado `homecare_test` a partir do `schema.sql` e o descarta ao final.
 O CI (`.github/workflows/ci.yml`) roda os testes com um PostgreSQL em container.
@@ -183,8 +206,9 @@ O CI (`.github/workflows/ci.yml`) roda os testes com um PostgreSQL em container.
 ├── backend/        API FastAPI (core, auth, models, schemas, services, routers, tests)
 ├── frontend/       App React/Vite (pages/enfermeiro, pages/admin, components, ...)
 ├── database/
-│   ├── schema.sql  DDL do PostgreSQL (fonte da verdade do schema)
-│   └── migrations/ ALTERs T-SQL históricos (pré-migração ao PostgreSQL)
+│   ├── schema.sql       DDL do PostgreSQL (fonte da verdade do schema) — só para banco NOVO
+│   ├── atualizacoes/    scripts aditivos/idempotentes p/ trazer banco EXISTENTE ao schema atual
+│   └── migrations/      ALTERs T-SQL históricos (pré-migração ao PostgreSQL)
 ├── Iniciar/        scripts Windows: iniciar.bat / parar.bat, iniciar-https.bat (câmera na rede),
 │                   liberar-rede.bat (firewall), gerar-certificado.bat (mkcert), processar-kits.bat
 ├── Documentacao/   Diagramas (ER) e mapa de telas
@@ -207,6 +231,11 @@ Documentação detalhada de cada parte: [`backend/README.md`](backend/README.md)
 - **Fase D — Polimento de UX** — responsividade total do painel, header web + menu de usuário, busca Ctrl+K,
   sino/alertas com WebSocket unificado, botão de informação por tela, toast/skeleton/estado-vazio em todas as
   telas, cartões empilhados no mobile.
+- **Confiabilidade de estoque e alertas** — FEFO nunca dispensa lote vencido (dois passes com cobertura
+  mínima de validade vinda do kit/prescrição); lock de linha de saldo contra baixa concorrente; quarentena
+  de lote vencido (bloqueio automático na farmácia via varredura diária, confirmação do enfermeiro na
+  tela **Retirar vencidos** na casa); WebSocket de alertas com reconexão por backoff exponencial,
+  heartbeat ping/pong e reconciliação periódica (indicador ao vivo/reconectando/offline).
 
 **⏳ Pendente** (em ordem de prioridade)
 - **Fase A — Deploy online (produção):** hospedagem sempre ativa, **HTTPS real** (domínio + Let's Encrypt),

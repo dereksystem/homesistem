@@ -1,5 +1,6 @@
 # Dependências de desenvolvimento/testes (além de requirements.txt).
 -r requirements.txt
 pytest==9.1.1
+pytest-cov==7.0.0
 httpx2==2.4.0
 websockets==16.0
