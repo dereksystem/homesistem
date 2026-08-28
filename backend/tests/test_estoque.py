@@ -194,3 +194,54 @@ def test_baixas_concorrentes_nao_perdem_quantidade(client, admin, criar):
     saldo = s.query(EstoqueSaldo).filter(EstoqueSaldo.estLocalId == 1).first()
     assert float(saldo.estQuantidade) == 2.0
     s.close()
+
+
+def test_fefo_prefere_lote_que_cobre_o_periodo(client, admin, criar):
+    """Com cobertura exigida, escolhe o lote que dura o suficiente, não o que vence antes."""
+    from datetime import date, timedelta
+    from decimal import Decimal
+
+    from core.database import SessionLocal
+    from models.enums import TipoMovimentacao
+    from services import estoque_service
+
+    produto = criar.produto(nome="Losartana 50mg")
+    curto = criar.lote(produto, "L-CURTO", str(date.today() + timedelta(days=10)))
+    longo = criar.lote(produto, "L-LONGO", str(date.today() + timedelta(days=60)))
+    criar.entrada(curto, 100)
+    criar.entrada(longo, 100)
+
+    s = SessionLocal()
+    resultado = estoque_service.saida_fefo(
+        s, produto_id=produto, local_origem_id=1, quantidade=10, usuario_id=1,
+        tipo=TipoMovimentacao.SAIDA,
+        validade_minima=date.today() + timedelta(days=30),
+    )
+    s.commit()
+    assert {m.movLoteId for m in resultado.movimentacoes} == {longo}
+    assert resultado.validade_curta is False
+    s.close()
+
+
+def test_fefo_usa_lote_curto_e_sinaliza(client, admin, criar):
+    """Sem lote que cubra, despacha o disponível e marca validade curta."""
+    from datetime import date, timedelta
+
+    from core.database import SessionLocal
+    from models.enums import TipoMovimentacao
+    from services import estoque_service
+
+    produto = criar.produto(nome="Enalapril 10mg")
+    curto = criar.lote(produto, "L-CURTO", str(date.today() + timedelta(days=10)))
+    criar.entrada(curto, 100)
+
+    s = SessionLocal()
+    resultado = estoque_service.saida_fefo(
+        s, produto_id=produto, local_origem_id=1, quantidade=10, usuario_id=1,
+        tipo=TipoMovimentacao.SAIDA,
+        validade_minima=date.today() + timedelta(days=30),
+    )
+    s.commit()
+    assert {m.movLoteId for m in resultado.movimentacoes} == {curto}
+    assert resultado.validade_curta is True
+    s.close()

@@ -165,10 +165,14 @@ def separar(db: Session, req_id: int, usuario_id: int) -> Requisicao:
     _validar_transicao(req, StatusRequisicao.SEPARADO)
     central = _local_central(db)
 
+    # reqCoberturaDias ainda não é preenchido por ninguém (isso é da task 5) —
+    # por ora validade_minima fica None, o que faz saida_fefo operar em passe único.
+    validade_minima = None
+
     # Ordem determinística por produto: duas requisições com produtos em comum
     # tomam os locks na mesma sequência e não se enroscam em deadlock.
     for item in sorted(req.itens, key=lambda i: i.rqiProdutoId):
-        _, enviada = estoque_service.saida_fefo(
+        resultado = estoque_service.saida_fefo(
             db,
             produto_id=item.rqiProdutoId,
             local_origem_id=central.locId,
@@ -178,8 +182,9 @@ def separar(db: Session, req_id: int, usuario_id: int) -> Requisicao:
             requisicao_id=req.reqId,
             parcial=True,
             obs=f"Separação requisição #{req.reqId}",
+            validade_minima=validade_minima,
         )
-        item.rqiQtdeEnviada = enviada
+        item.rqiQtdeEnviada = resultado.atendida
 
     req.reqStatus = StatusRequisicao.SEPARADO.value
     db.flush()

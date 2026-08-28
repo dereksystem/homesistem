@@ -8,6 +8,7 @@ O chamador (router) é responsável pelo commit/rollback da sessão.
 
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import NamedTuple
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -24,6 +25,14 @@ from models.usuario import Usuario
 
 class EstoqueError(Exception):
     """Erro de regra de negócio de estoque (ex.: saldo insuficiente)."""
+
+
+class ResultadoFefo(NamedTuple):
+    """Saída de uma operação FEFO."""
+
+    movimentacoes: list["Movimentacao"]
+    atendida: Decimal
+    validade_curta: bool  # True se foi preciso usar lote que não cobre o período
 
 
 def _dec(valor) -> Decimal:
@@ -204,7 +213,8 @@ def saida_fefo(
     db: Session, *, produto_id: int, local_origem_id: int, quantidade, usuario_id: int,
     tipo: TipoMovimentacao = TipoMovimentacao.SAIDA, local_destino_id: int | None = None,
     obs=None, requisicao_id: int | None = None, parcial: bool = False,
-) -> tuple[list[Movimentacao], Decimal]:
+    validade_minima: date | None = None,
+) -> ResultadoFefo:
     """Consome `quantidade` de um produto priorizando os lotes que vencem antes.
 
     Pode gerar várias movimentações (uma por lote consumido). Usado em SAIDA,
@@ -213,13 +223,26 @@ def saida_fefo(
     Se `parcial` for True, atende até o saldo disponível (sem erro) — usado em
     requisições, onde o restante vira "falta". Caso contrário, exige saldo total.
 
-    Retorna (movimentações, quantidade_atendida).
+    Se `validade_minima` for informada, o motor roda em dois passes: primeiro os
+    lotes que cobrem o período (validade >= validade_minima, em ordem FEFO dentro
+    do grupo), depois os de validade curta. Retorna `ResultadoFefo`.
     """
     q_total = _dec(quantidade)
     if q_total <= 0:
         raise EstoqueError("Quantidade deve ser maior que zero.")
 
     candidatos = _lotes_fefo(db, local_origem_id, produto_id)
+
+    # Dois passes: primeiro os lotes que cobrem o período exigido (ainda em ordem
+    # FEFO dentro desse grupo), depois os de validade curta. Um filtro rígido em vez
+    # de dois passes deixaria o estoque curto apodrecer na prateleira — o oposto do
+    # que o FEFO existe para evitar.
+    curtos: list = []
+    if validade_minima is not None:
+        cobrem = [c for c in candidatos if c[1].lotValidade >= validade_minima]
+        curtos = [c for c in candidatos if c[1].lotValidade < validade_minima]
+        candidatos = cobrem + curtos
+
     disponivel = sum((_dec(s.estQuantidade) for s, _ in candidatos), Decimal("0"))
     if not parcial and disponivel < q_total:
         raise EstoqueError(
@@ -228,6 +251,8 @@ def saida_fefo(
 
     alvo = min(q_total, disponivel) if parcial else q_total
     movimentacoes: list[Movimentacao] = []
+    lotes_curtos = {lote.lotId for _, lote in curtos}
+    usou_curto = False
     restante = alvo
     for saldo, lote in candidatos:
         if restante <= 0:
@@ -247,9 +272,11 @@ def saida_fefo(
                 quantidade=consumir, usuario_id=usuario_id, tipo=tipo, obs=obs,
                 requisicao_id=requisicao_id,
             )
+        if lote.lotId in lotes_curtos:
+            usou_curto = True
         movimentacoes.append(mov)
         restante -= consumir
-    return movimentacoes, (alvo - restante)
+    return ResultadoFefo(movimentacoes, alvo - restante, usou_curto)
 
 
 # --------------------------------------------------------------------------- #
@@ -347,7 +374,7 @@ def baixa_administracao(
 ) -> list[Movimentacao]:
     """Baixa de estoque da Casa do paciente ao confirmar administração (BAIXA FEFO)."""
     casa = local_satelite_do_paciente(db, paciente_id)
-    movs, _ = saida_fefo(
+    resultado = saida_fefo(
         db,
         produto_id=produto_id,
         local_origem_id=casa.locId,
@@ -356,7 +383,7 @@ def baixa_administracao(
         tipo=TipoMovimentacao.BAIXA,
         obs=obs or "Baixa por administração",
     )
-    return movs
+    return resultado.movimentacoes
 
 
 def baixa_perda(
@@ -364,7 +391,7 @@ def baixa_perda(
 ) -> list[Movimentacao]:
     """Baixa de estoque da Casa por perda de dosagem (movTipo PERDA, FEFO)."""
     casa = local_satelite_do_paciente(db, paciente_id)
-    movs, _ = saida_fefo(
+    resultado = saida_fefo(
         db,
         produto_id=produto_id,
         local_origem_id=casa.locId,
@@ -373,7 +400,7 @@ def baixa_perda(
         tipo=TipoMovimentacao.PERDA,
         obs=obs or "Perda de dosagem",
     )
-    return movs
+    return resultado.movimentacoes
 
 
 # --------------------------------------------------------------------------- #

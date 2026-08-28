@@ -147,12 +147,12 @@ def transferencia_fefo(dados: TransferenciaFefoIn, db: Session = Depends(get_db)
                        usuario: Usuario = Depends(get_current_user)):
     """Transferência por produto — o sistema escolhe os lotes por FEFO."""
     try:
-        movs, _ = estoque_service.saida_fefo(
+        movs = estoque_service.saida_fefo(
             db, produto_id=dados.produto_id, local_origem_id=dados.local_origem_id,
             quantidade=dados.quantidade, usuario_id=usuario.usuId,
             tipo=TipoMovimentacao.TRANSFERENCIA, local_destino_id=dados.local_destino_id,
             obs=dados.obs,
-        )
+        ).movimentacoes
     except EstoqueError as e:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
@@ -168,11 +168,11 @@ def saida_fefo(dados: SaidaFefoIn, db: Session = Depends(get_db),
                usuario: Usuario = Depends(get_current_user)):
     """Saída por produto priorizando a validade mais próxima (FEFO)."""
     try:
-        movs, _ = estoque_service.saida_fefo(
+        movs = estoque_service.saida_fefo(
             db, produto_id=dados.produto_id, local_origem_id=dados.local_origem_id,
             quantidade=dados.quantidade, usuario_id=usuario.usuId,
             tipo=TipoMovimentacao.SAIDA, obs=dados.obs,
-        )
+        ).movimentacoes
     except EstoqueError as e:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
