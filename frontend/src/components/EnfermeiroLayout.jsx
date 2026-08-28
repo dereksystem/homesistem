@@ -1,14 +1,17 @@
 import { useState } from "react";
-import { Navigate, Outlet, useNavigate } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Boxes, ChevronRight, ClipboardList, History, Home, Menu, PackageCheck,
-  Pill, ShoppingCart, User, UserCircle2, X,
+  AlertTriangle, Bell, Boxes, ChevronRight, ClipboardList, History, Home, Menu, Moon,
+  PackageCheck, Pill, ShoppingCart, Sun, User,
 } from "lucide-react";
 import { usePaciente } from "../patient/PatientContext.jsx";
+import { useTheme } from "../theme.js";
+import PageInfoButton from "./PageInfoButton.jsx";
 
 const MENU = [
-  { to: "/", rotulo: "Início", Icone: Home },
+  { to: "/", rotulo: "Início", Icone: Home, fim: true },
   { to: "/administracao", rotulo: "Administrar medicamento", Icone: Pill },
+  { to: "/perdas", rotulo: "Registrar perda", Icone: AlertTriangle },
   { to: "/estoque", rotulo: "Estoque do paciente", Icone: Boxes },
   { to: "/receita", rotulo: "Cadastro de receita", Icone: ClipboardList },
   { secao: "Pedido" },
@@ -19,9 +22,25 @@ const MENU = [
   { to: "/perfil", rotulo: "Perfil", Icone: User },
 ];
 
+// Título da app bar por rota.
+const TITULOS = {
+  "/": "Início",
+  "/administracao": "Administrar",
+  "/perdas": "Registrar perda",
+  "/estoque": "Estoque do paciente",
+  "/receita": "Receitas",
+  "/pedidos/novo": "Realizar pedido",
+  "/pedidos/receber": "Receber pedidos",
+  "/pedidos/historico": "Histórico",
+  "/perfil": "Perfil",
+  "/alertas": "Alertas",
+};
+
 export default function EnfermeiroLayout() {
   const { paciente } = usePaciente();
+  const { escuro, alternar } = useTheme();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [menuAberto, setMenuAberto] = useState(false);
 
   if (!paciente) return <Navigate to="/selecionar-paciente" replace />;
@@ -31,68 +50,77 @@ export default function EnfermeiroLayout() {
     navigate(rota);
   }
 
+  const titulo = TITULOS[pathname] || (pathname.startsWith("/pedidos/receber/") ? "Receber pedido" : "HomeCare");
+  const ativo = (to, fim) => (fim ? pathname === to : pathname.startsWith(to));
+
   return (
-    <div className="relative mx-auto flex h-full max-w-md flex-col bg-slate-100">
-      {/* Cabeçalho com gradiente */}
-      <header className="rounded-b-3xl bg-gradient-to-br from-brand-700 to-brand-600 px-5 pb-5 pt-4 text-white shadow-lg">
-        <div className="flex items-center justify-between">
-          <span className="text-lg font-bold tracking-tight">HomeCare</span>
-          <button onClick={() => ir("/selecionar-paciente")}
-                  className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur transition hover:bg-white/25">
-            trocar paciente
+    <div className="relative mx-auto flex h-full max-w-md flex-col overflow-hidden bg-bg">
+      {/* ===== App bar ===== */}
+      <header className="flex h-[52px] flex-none items-center justify-between border-b border-hair bg-panel pl-2.5 pr-3">
+        <div className="flex items-center gap-1.5">
+          <button onClick={() => setMenuAberto(true)} aria-label="Menu"
+                  className="grid h-[38px] w-[38px] place-items-center rounded-[11px] text-text transition hover:bg-panel3">
+            <Menu size={20} strokeWidth={1.9} />
           </button>
+          <span className="text-base font-extrabold text-text">{titulo}</span>
         </div>
-        <div className="mt-3 flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20">
-            <UserCircle2 size={22} />
-          </div>
-          <div>
-            <p className="text-[11px] uppercase tracking-wide text-white/70">Paciente</p>
-            <p className="font-semibold leading-tight">{paciente.pacNome}</p>
-          </div>
+        <div className="flex items-center gap-0.5">
+          <PageInfoButton area="enfermeiro" big />
+          <button onClick={() => ir("/alertas")} aria-label="Alertas"
+                  className="grid h-[38px] w-[38px] place-items-center rounded-[11px] text-text transition hover:bg-panel3">
+            <Bell size={20} strokeWidth={1.8} />
+          </button>
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-4 pb-28">
+      {/* ===== Conteúdo ===== */}
+      <main className="scr flex-1 overflow-y-auto">
         <Outlet />
       </main>
 
-      {/* FAB inferior esquerdo */}
-      <button
-        onClick={() => setMenuAberto((v) => !v)}
-        aria-label="Menu"
-        className="fixed bottom-6 left-6 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-brand-700 text-white shadow-glow ring-4 ring-brand-500/20 transition active:scale-95"
-      >
-        {menuAberto ? <X size={24} /> : <Menu size={24} />}
-      </button>
-
-      {/* Menu (bottom sheet) */}
+      {/* ===== Drawer (bottom sheet) ===== */}
       {menuAberto && (
-        <>
-          <div className="fixed inset-0 z-20 bg-slate-900/40 backdrop-blur-sm" onClick={() => setMenuAberto(false)} />
-          <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto max-w-md rounded-t-3xl bg-white p-4 shadow-2xl">
-            <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-200" />
-            {MENU.map((item, i) =>
-              item.secao ? (
-                <p key={i} className="px-1 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  {item.secao}
-                </p>
-              ) : (
-                <button
-                  key={item.to}
-                  onClick={() => ir(item.to)}
-                  className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-slate-700 transition hover:bg-slate-50"
-                >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-                    <item.Icone size={18} />
-                  </span>
-                  <span className="flex-1 font-medium">{item.rotulo}</span>
-                  <ChevronRight size={18} className="text-slate-300" />
-                </button>
-              )
-            )}
+        <div className="absolute inset-0 z-50">
+          <div onClick={() => setMenuAberto(false)} className="absolute inset-0 z-0 animate-[fadein_.2s_ease]"
+               style={{ background: "var(--over)" }} />
+          <div className="absolute inset-x-0 bottom-0 top-7 z-10 flex animate-sheetin flex-col rounded-t-[26px] shadow-win"
+               style={{ background: "var(--panel)" }}>
+            <div className="mx-auto mb-1 mt-3 h-[5px] w-[42px] flex-none rounded-full bg-border" />
+            <div className="scr flex-1 overflow-y-auto px-[18px] pb-6 pt-2">
+              {MENU.map((item, i) =>
+                item.secao ? (
+                  <div key={i} className="px-1.5 pb-1.5 pt-4 text-[11.5px] font-bold tracking-[0.08em] text-faint">
+                    {item.secao}
+                  </div>
+                ) : (
+                  <button key={item.to} onClick={() => ir(item.to)}
+                          className="mb-0.5 flex w-full items-center gap-3.5 rounded-[14px] p-2.5 text-left transition"
+                          style={{ background: ativo(item.to, item.fim) ? "var(--mint)" : "transparent" }}>
+                    <span className="grid h-[46px] w-[46px] flex-none place-items-center rounded-[14px] text-accent"
+                          style={{
+                            background: "var(--mint)",
+                            boxShadow: ativo(item.to, item.fim)
+                              ? "inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 35%, transparent)" : "none",
+                          }}>
+                      <item.Icone size={22} strokeWidth={1.8} />
+                    </span>
+                    <span className="flex-1 text-base font-semibold text-text">{item.rotulo}</span>
+                    <ChevronRight size={18} className="text-faint" />
+                  </button>
+                )
+              )}
+
+              <div className="px-1.5 pb-1.5 pt-4 text-[11.5px] font-bold tracking-[0.08em] text-faint">Aparência</div>
+              <button onClick={alternar}
+                      className="mb-0.5 flex w-full items-center gap-3.5 rounded-[14px] p-2.5 text-left transition hover:bg-panel2">
+                <span className="grid h-[46px] w-[46px] flex-none place-items-center rounded-[14px] bg-mint text-accent">
+                  {escuro ? <Sun size={22} strokeWidth={1.8} /> : <Moon size={22} strokeWidth={1.8} />}
+                </span>
+                <span className="flex-1 text-base font-semibold text-text">Tema {escuro ? "claro" : "escuro"}</span>
+              </button>
+            </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

@@ -1,114 +1,134 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  BarChart3, Boxes, FileUp, HeartPulse, KanbanSquare, LayoutDashboard, LogOut,
-  Package, PackagePlus, Pill, ScrollText, ShieldCheck, ShoppingCart, Tags, Truck,
-  UserCog, Users, Warehouse,
+  Heart, Menu, Moon, PanelLeft, PanelTop, Plus, Sun,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext.jsx";
-
-// `modulo` controla a visibilidade pelo Grupo de Acesso (null = sempre visível).
-const grupos = [
-  { rotulo: null, modulo: null, itens: [{ to: "/", rotulo: "Início", fim: true, Icone: LayoutDashboard }] },
-  { rotulo: null, modulo: "painel", itens: [{ to: "/painel", rotulo: "Painel", Icone: KanbanSquare }] },
-  {
-    rotulo: "Cadastro", modulo: "cadastro",
-    itens: [
-      { to: "/cadastros/pacientes", rotulo: "Pacientes", Icone: Users },
-      { to: "/cadastros/usuarios", rotulo: "Usuários", Icone: UserCog },
-      { to: "/cadastros/produtos", rotulo: "Produtos", Icone: Pill },
-      { to: "/cadastros/apoio", rotulo: "Unidades e grupos", Icone: Tags },
-      { to: "/cadastros/lotes", rotulo: "Lotes", Icone: Boxes },
-      { to: "/cadastros/fornecedores", rotulo: "Fornecedores", Icone: Truck },
-    ],
-  },
-  {
-    rotulo: "Estoque", modulo: "estoque",
-    itens: [
-      { to: "/importar-xml", rotulo: "Entrada com XML", Icone: FileUp },
-      { to: "/entrada-manual", rotulo: "Entrada manual", Icone: PackagePlus },
-      { to: "/estoque", rotulo: "Saldo e validade", Icone: Warehouse },
-    ],
-  },
-  {
-    rotulo: "Movimentação", modulo: "movimentacao",
-    itens: [{ to: "/compras", rotulo: "Pedidos de compra", Icone: ShoppingCart }],
-  },
-  { rotulo: null, modulo: "relatorios", itens: [{ to: "/relatorios", rotulo: "Relatórios", Icone: BarChart3 }] },
-  {
-    rotulo: "Configurações", modulo: "configuracoes",
-    itens: [
-      { to: "/config/grupos", rotulo: "Grupos de acesso", Icone: ShieldCheck },
-      { to: "/config/log", rotulo: "Log de atividades", Icone: ScrollText },
-    ],
-  },
-];
-
-const ROTULO_PERFIL = { ADMINISTRADOR: "Administrador", FARMACEUTICO: "Farmacêutico" };
+import { useTheme } from "../theme.js";
+import { useLayoutMode } from "../layoutMode.js";
+import { leafByPath } from "../menu.js";
+import Sidebar from "./Sidebar.jsx";
+import TopbarNav from "./TopbarNav.jsx";
+import NotificationsBell from "./NotificationsBell.jsx";
+import CommandPalette from "./CommandPalette.jsx";
+import PageInfoButton from "./PageInfoButton.jsx";
+import UserMenu from "./UserMenu.jsx";
 
 export default function DesktopLayout() {
-  const { usuario, logout } = useAuth();
-  const modulos = usuario?.modulos;
-  const visiveis = grupos.filter((g) => !g.modulo || !modulos || modulos.includes(g.modulo));
-  const iniciais = (usuario?.usuNome || "?").split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+  const { usuario } = useAuth();
+  const { escuro, alternar: alternarTema } = useTheme();
+  const { topo, alternar: alternarLayout } = useLayoutMode();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [menuAberto, setMenuAberto] = useState(false);
+
+  // Fecha o drawer ao trocar de rota (mobile).
+  useEffect(() => setMenuAberto(false), [pathname]);
+
+  const atual = leafByPath(pathname, usuario?.modulos);
+  const areaRotulo = atual?.areaRotulo;
+  const telaRotulo = atual?.rotulo || "Início";
 
   return (
-    <div className="flex h-full bg-slate-100">
-      <aside className="flex w-64 flex-col bg-slate-900 text-slate-300">
-        <div className="flex items-center gap-2.5 px-5 py-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-glow">
-            <HeartPulse size={20} />
-          </div>
-          <span className="text-lg font-bold tracking-tight text-white">HomeCare</span>
-        </div>
-
-        <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
-          {visiveis.map((g, idx) => (
-            <div key={idx}>
-              {g.rotulo && (
-                <p className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  {g.rotulo}
-                </p>
-              )}
-              {g.itens.map(({ to, rotulo, fim, Icone }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={fim}
-                  className={({ isActive }) =>
-                    `mb-0.5 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                      isActive
-                        ? "bg-brand-600 text-white shadow-glow"
-                        : "text-slate-300 hover:bg-white/5 hover:text-white"
-                    }`
-                  }
-                >
-                  <Icone size={18} className="shrink-0" />
-                  {rotulo}
-                </NavLink>
-              ))}
-            </div>
-          ))}
-        </nav>
-
-        <div className="m-3 flex items-center gap-3 rounded-xl bg-white/5 p-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500/90 text-sm font-bold text-white">
-            {iniciais}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-white">{usuario?.usuNome}</p>
-            <p className="truncate text-xs text-slate-400">{ROTULO_PERFIL[usuario?.perfil] || usuario?.perfil}</p>
-          </div>
-          <button onClick={logout} title="Sair" className="text-slate-400 transition hover:text-white">
-            <LogOut size={18} />
+    <div className="flex h-screen flex-col overflow-hidden bg-bg">
+      {/* ===== Title bar (Windows 11) ===== */}
+      <div className="flex h-10 flex-none items-center justify-between border-b border-hair bg-titlebar pl-2 pr-0.5 sm:pl-[13px]">
+        <div className="flex items-center gap-2">
+          {/* Hambúrguer (só mobile) */}
+          <button
+            onClick={() => setMenuAberto(true)}
+            className="grid h-[30px] w-[30px] flex-none place-items-center rounded-[7px] text-dim transition hover:bg-panel3 hover:text-text lg:hidden"
+            aria-label="Abrir menu"
+          >
+            <Menu size={18} strokeWidth={1.9} />
           </button>
+          <span className="grid h-[19px] w-[19px] place-items-center rounded-[5px] bg-accent text-white">
+            <Heart size={11} strokeWidth={2.4} />
+          </span>
+          <span className="text-xs font-semibold text-text">HomeCare</span>
+          <span className="hidden text-xs text-faint sm:inline">— Gestão de Estoque Domiciliar</span>
         </div>
-      </aside>
+        <div className="flex h-10 items-center gap-1.5 pr-2">
+          <button
+            onClick={alternarTema}
+            title={escuro ? "Tema claro" : "Tema escuro"}
+            className="grid h-[28px] w-[28px] place-items-center rounded-[8px] text-dim transition hover:bg-panel3 hover:text-text"
+          >
+            {escuro ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+          <span className="h-[18px] w-px bg-border" />
+          <UserMenu />
+        </div>
+      </div>
 
-      <main className="flex-1 overflow-y-auto p-8">
-        <div className="mx-auto max-w-6xl">
-          <Outlet />
+      {/* ===== Barra no topo (modo topbar, só desktop) ===== */}
+      {topo && (
+        <div className="hidden lg:block">
+          <TopbarNav usuario={usuario} />
         </div>
-      </main>
+      )}
+
+      {/* ===== Corpo ===== */}
+      <div className="flex min-h-0 flex-1">
+        {/* Sidebar fixa (desktop). No modo topbar ela some no desktop. */}
+        {!topo && <Sidebar usuario={usuario} className="hidden lg:flex" />}
+
+        {/* Drawer (mobile): sempre disponível, independente do modo. */}
+        {menuAberto && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <div className="absolute inset-0 bg-black/40" onClick={() => setMenuAberto(false)} />
+            <div className="absolute left-0 top-0 h-full animate-drawerin">
+              <Sidebar usuario={usuario} className="flex" onNavigate={() => setMenuAberto(false)} />
+            </div>
+          </div>
+        )}
+
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          {/* Header compartilhado: breadcrumb + ações */}
+          <div className="flex h-[50px] flex-none items-center justify-between gap-2 border-b border-hair bg-panel px-3 sm:px-5">
+            <div className="flex min-w-0 items-center gap-[7px] text-[12.5px] text-faint">
+              <button onClick={() => navigate("/")} className="hidden transition hover:text-text sm:inline">Operação</button>
+              {areaRotulo && areaRotulo !== telaRotulo && (
+                <>
+                  <span className="hidden text-border sm:inline">/</span>
+                  <button onClick={() => atual?.areaTo && navigate(atual.areaTo)} className="hidden transition hover:text-text sm:inline">
+                    {areaRotulo}
+                  </button>
+                </>
+              )}
+              <span className="hidden text-border sm:inline">/</span>
+              <span className="truncate font-semibold text-text">{telaRotulo}</span>
+              <PageInfoButton area="admin" />
+            </div>
+            <div className="flex flex-none items-center gap-1.5 sm:gap-2.5">
+              <span className="hidden items-center gap-1.5 text-[11.5px] font-semibold text-ok md:flex">
+                <span className="h-1.5 w-1.5 animate-livedot rounded-full bg-ok" />
+                Sincronizado
+              </span>
+              <NotificationsBell />
+              <button
+                onClick={alternarLayout}
+                title={topo ? "Usar menu lateral" : "Usar barra no topo"}
+                className="hidden h-[30px] w-[30px] place-items-center rounded-[7px] text-dim transition hover:bg-panel3 hover:text-text lg:grid"
+              >
+                {topo ? <PanelLeft size={17} strokeWidth={1.8} /> : <PanelTop size={17} strokeWidth={1.8} />}
+              </button>
+              <NavLink
+                to="/painel"
+                className="flex h-[30px] items-center gap-1.5 rounded-[7px] bg-accent px-2.5 text-xs font-semibold text-white transition hover:brightness-105 sm:px-3"
+              >
+                <Plus size={14} strokeWidth={2.2} /> <span className="hidden sm:inline">Nova requisição</span>
+              </NavLink>
+            </div>
+          </div>
+
+          <main className="flex-1 overflow-auto p-3 sm:p-5">
+            <Outlet />
+          </main>
+        </div>
+      </div>
+
+      <CommandPalette />
     </div>
   );
 }

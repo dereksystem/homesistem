@@ -15,6 +15,8 @@ import ReceberPedidos from "./pages/enfermeiro/ReceberPedidos.jsx";
 import ReceberPedido from "./pages/enfermeiro/ReceberPedido.jsx";
 import Historico from "./pages/enfermeiro/Historico.jsx";
 import PerfilEnfermeiro from "./pages/enfermeiro/PerfilEnfermeiro.jsx";
+import Alertas from "./pages/enfermeiro/Alertas.jsx";
+import RegistrarPerda from "./pages/enfermeiro/RegistrarPerda.jsx";
 // Desktop (Administrativo)
 import Dashboard from "./pages/admin/Dashboard.jsx";
 import Kanban from "./pages/admin/Kanban.jsx";
@@ -27,11 +29,13 @@ import CadastrosHome from "./pages/admin/cadastros/CadastrosHome.jsx";
 import CadastroPacientes from "./pages/admin/cadastros/CadastroPacientes.jsx";
 import CadastroProdutos from "./pages/admin/cadastros/CadastroProdutos.jsx";
 import CadastroApoio from "./pages/admin/cadastros/CadastroApoio.jsx";
+import CadastroEstoqueApoio from "./pages/admin/cadastros/CadastroEstoqueApoio.jsx";
 import CadastroLotes from "./pages/admin/cadastros/CadastroLotes.jsx";
 import CadastroFornecedores from "./pages/admin/cadastros/CadastroFornecedores.jsx";
 import CadastroUsuarios from "./pages/admin/cadastros/CadastroUsuarios.jsx";
 import ConfigGrupos from "./pages/admin/config/ConfigGrupos.jsx";
 import ConfigLog from "./pages/admin/config/ConfigLog.jsx";
+import ConfigPainel from "./pages/admin/config/ConfigPainel.jsx";
 
 export default function App() {
   const { ambiente } = useAuth();
@@ -42,9 +46,11 @@ export default function App() {
 
       {ambiente === "ADMINISTRATIVO" ? (
         // ----- Painel administrativo (desktop) -----
-        <Route element={<ProtectedRoute><DesktopLayout /></ProtectedRoute>}>
+        <>
+          {/* Monitor de requisições: tela cheia, sem o menu lateral. */}
+          <Route path="/painel" element={<ProtectedRoute><Kanban /></ProtectedRoute>} />
+          <Route element={<ProtectedRoute><DesktopLayout /></ProtectedRoute>}>
           <Route path="/" element={<Dashboard />} />
-          <Route path="/painel" element={<Kanban />} />
           <Route path="/importar-xml" element={<ImportarXML />} />
           <Route path="/entrada-manual" element={<EntradaManual />} />
           <Route path="/compras" element={<Compras />} />
@@ -53,13 +59,20 @@ export default function App() {
           <Route path="/cadastros" element={<CadastrosHome />} />
           <Route path="/cadastros/pacientes" element={<CadastroPacientes />} />
           <Route path="/cadastros/produtos" element={<CadastroProdutos />} />
+          <Route path="/cadastros/unidades" element={<CadastroEstoqueApoio tipo="unidade" />} />
+          <Route path="/cadastros/formas" element={<CadastroEstoqueApoio tipo="forma" />} />
+          <Route path="/cadastros/fabricantes" element={<CadastroEstoqueApoio tipo="fabricante" />} />
+          <Route path="/cadastros/grupos" element={<CadastroEstoqueApoio tipo="grupo" />} />
+          <Route path="/cadastros/subgrupos" element={<CadastroEstoqueApoio tipo="subgrupo" />} />
           <Route path="/cadastros/apoio" element={<CadastroApoio />} />
           <Route path="/cadastros/lotes" element={<CadastroLotes />} />
           <Route path="/cadastros/fornecedores" element={<CadastroFornecedores />} />
           <Route path="/cadastros/usuarios" element={<CadastroUsuarios />} />
+          <Route path="/config/painel" element={<ConfigPainel />} />
           <Route path="/config/grupos" element={<ConfigGrupos />} />
           <Route path="/config/log" element={<ConfigLog />} />
-        </Route>
+          </Route>
+        </>
       ) : (
         // ----- App do enfermeiro (mobile, por paciente) -----
         <>
@@ -71,11 +84,13 @@ export default function App() {
             <Route path="/" element={<HomePaciente />} />
             <Route path="/estoque" element={<EstoquePaciente />} />
             <Route path="/administracao" element={<AdministrarMedicamento />} />
+            <Route path="/perdas" element={<RegistrarPerda />} />
             <Route path="/receita" element={<CadastroReceita />} />
             <Route path="/pedidos/novo" element={<NovoPedido />} />
             <Route path="/pedidos/receber" element={<ReceberPedidos />} />
             <Route path="/pedidos/receber/:reqId" element={<ReceberPedido />} />
             <Route path="/pedidos/historico" element={<Historico />} />
+            <Route path="/alertas" element={<Alertas />} />
             <Route path="/perfil" element={<PerfilEnfermeiro />} />
           </Route>
         </>

@@ -2,6 +2,60 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ===== Design tokens — HomeCare (Novo_estilo) =====
+   Fonte da verdade das cores. O tema é trocado via [data-theme] no <html>;
+   o Tailwind referencia estas variáveis (ver tailwind.config.js). */
+:root,
+[data-theme="claro"] {
+  --bg: #eceff2;
+  --panel: #ffffff;
+  --panel2: #f5f8fa;
+  --panel3: #eef2f5;
+  --border: #e0e5ea;
+  --hair: #edf1f4;
+  --text: #13211c;
+  --dim: #5e6c66;
+  --faint: #929b9d;
+  --titlebar: #eef2f5;
+  --sidebar: #fbfdfe;
+  --deep: #0c3b2e;
+  --warn: #9a6a12;
+  --warn-bg: #f8edd6;
+  --danger: #bb3d36;
+  --danger-bg: #f9e4e2;
+  --ok: #0f9d68;
+  --accent: #10a06b;
+  --mint: #e8f4ee;
+  --shadow: 0 2px 8px rgba(16, 32, 26, 0.06), 0 1px 2px rgba(16, 32, 26, 0.05);
+  --shadow-win: 0 28px 64px -22px rgba(8, 22, 16, 0.42), 0 10px 26px -16px rgba(8, 22, 16, 0.32);
+  --over: rgba(20, 30, 26, 0.34);
+}
+
+[data-theme="escuro"] {
+  --bg: #0f141a;
+  --panel: #191f27;
+  --panel2: #1e252e;
+  --panel3: #232b35;
+  --border: #2b333d;
+  --hair: #222a33;
+  --text: #e9eef2;
+  --dim: #9aa6b1;
+  --faint: #6f7c87;
+  --titlebar: #141a21;
+  --sidebar: #161c23;
+  --deep: #0c2f25;
+  --warn: #d9a441;
+  --warn-bg: rgba(217, 164, 65, 0.15);
+  --danger: #e0635b;
+  --danger-bg: rgba(224, 99, 91, 0.15);
+  --ok: #2bb37c;
+  --accent: #19b07a;
+  --mint: rgba(25, 176, 122, 0.14);
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --shadow-win: 0 28px 64px -22px rgba(0, 0, 0, 0.6);
+  --over: rgba(0, 0, 0, 0.5);
+}
+
 html,
 body,
 #root {
@@ -10,13 +64,46 @@ body,
 
 body {
   margin: 0;
-  background: #f1f5f9; /* slate-100 */
-  color: #0f172a; /* slate-900 */
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Um pouco mais de respiro de entrelinha (densidade) sem mexer em cada tela. */
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   /* Respeita áreas seguras de aparelhos com notch. */
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0;
+}
+
+/* Números tabulares e código (lotes, horários, IDs). */
+.mono {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+@keyframes livedot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+@keyframes slidein {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes toastin {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes sheetin {
+  from { transform: translateY(101%); }
+  to { transform: translateY(0); }
+}
+@keyframes fadein {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @layer components {
