@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   AlertTriangle, Bell, Boxes, ChevronRight, ClipboardList, History, Home, Menu, Moon,
-  PackageCheck, Pill, ShoppingCart, Sun, User,
+  PackageCheck, PackageX, Pill, ShoppingCart, Sun, User,
 } from "lucide-react";
 import { usePaciente } from "../patient/PatientContext.jsx";
 import { useTheme } from "../theme.js";
@@ -12,6 +12,7 @@ const MENU = [
   { to: "/", rotulo: "Início", Icone: Home, fim: true },
   { to: "/administracao", rotulo: "Administrar medicamento", Icone: Pill },
   { to: "/perdas", rotulo: "Registrar perda", Icone: AlertTriangle },
+  { to: "/vencidos", rotulo: "Retirar vencidos", Icone: PackageX },
   { to: "/estoque", rotulo: "Estoque do paciente", Icone: Boxes },
   { to: "/receita", rotulo: "Cadastro de receita", Icone: ClipboardList },
   { secao: "Pedido" },
@@ -27,6 +28,7 @@ const TITULOS = {
   "/": "Início",
   "/administracao": "Administrar",
   "/perdas": "Registrar perda",
+  "/vencidos": "Retirar vencidos",
   "/estoque": "Estoque do paciente",
   "/receita": "Receitas",
   "/pedidos/novo": "Realizar pedido",

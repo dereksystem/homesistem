@@ -17,6 +17,7 @@ import Historico from "./pages/enfermeiro/Historico.jsx";
 import PerfilEnfermeiro from "./pages/enfermeiro/PerfilEnfermeiro.jsx";
 import Alertas from "./pages/enfermeiro/Alertas.jsx";
 import RegistrarPerda from "./pages/enfermeiro/RegistrarPerda.jsx";
+import RetirarVencidos from "./pages/enfermeiro/RetirarVencidos.jsx";
 // Desktop (Administrativo)
 import Dashboard from "./pages/admin/Dashboard.jsx";
 import Kanban from "./pages/admin/Kanban.jsx";
@@ -85,6 +86,7 @@ export default function App() {
             <Route path="/estoque" element={<EstoquePaciente />} />
             <Route path="/administracao" element={<AdministrarMedicamento />} />
             <Route path="/perdas" element={<RegistrarPerda />} />
+            <Route path="/vencidos" element={<RetirarVencidos />} />
             <Route path="/receita" element={<CadastroReceita />} />
             <Route path="/pedidos/novo" element={<NovoPedido />} />
             <Route path="/pedidos/receber" element={<ReceberPedidos />} />

@@ -113,6 +113,15 @@ const ENFERMEIRO = {
     titulo: "Registrar perda",
     resumo: "Registra a perda de uma dosagem, com baixa no estoque da casa.",
   },
+  "/vencidos": {
+    titulo: "Retirar vencidos",
+    resumo: "Lista os medicamentos vencidos que ainda constam no estoque desta casa.",
+    topicos: [
+      "Separe fisicamente os itens antes de marcar e confirmar.",
+      "Ao confirmar, o saldo sai da casa e vai para a quarentena da farmácia.",
+      "Fica registrado quem retirou, quando, de qual lote e a quantidade.",
+    ],
+  },
   "/estoque": {
     titulo: "Estoque do paciente",
     resumo: "Mostra o que há na casa do paciente, por produto e validade.",
