@@ -61,6 +61,10 @@ def _ajustar_saldo(db: Session, local_id: int, lote_id: int, delta: Decimal) -> 
                 .with_for_update()
                 .first()
             )
+            if saldo is None:
+                # Não foi a corrida de UQ_EstoqueSaldo (ex.: FK_EstoqueSaldo_Lote
+                # com lote_id inexistente) — repropaga em vez de mascarar como None.
+                raise
 
     novo = _dec(saldo.estQuantidade) + delta
     if novo < 0:
@@ -128,8 +132,11 @@ def registrar_transferencia(
     q = _dec(quantidade)
     if q <= 0:
         raise EstoqueError("Quantidade deve ser maior que zero.")
-    _ajustar_saldo(db, local_origem_id, lote_id, -q)
-    _ajustar_saldo(db, local_destino_id, lote_id, q)
+    # Trava as duas linhas de saldo em ordem determinística por local_id: duas
+    # transferências em sentidos opostos do mesmo lote (A->B e B->A) pegam os
+    # locks na mesma sequência e não deadlocam de forma garantida.
+    for local_id, delta in sorted([(local_origem_id, -q), (local_destino_id, q)]):
+        _ajustar_saldo(db, local_id, lote_id, delta)
     mov = Movimentacao(
         movTipo=TipoMovimentacao.TRANSFERENCIA.value,
         movLoteId=lote_id,

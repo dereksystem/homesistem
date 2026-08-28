@@ -153,6 +153,8 @@ def test_baixas_concorrentes_nao_perdem_quantidade(client, admin, criar):
         t.start()
     for t in threads:
         t.join(timeout=15)
+    for t in threads:
+        assert not t.is_alive(), "thread travou — possível deadlock"
 
     assert len(recusas) == 1, f"a segunda baixa deveria ser recusada, veio: {recusas}"
 
