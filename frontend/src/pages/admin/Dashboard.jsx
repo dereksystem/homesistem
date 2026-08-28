@@ -139,9 +139,14 @@ export default function Dashboard() {
         <section className="overflow-hidden rounded-[11px] border border-border bg-panel shadow-token">
           <div className="flex items-center gap-2 border-b border-hair px-[15px] py-3">
             <span className="text-[13.5px] font-bold text-text">Alertas da Coordenação</span>
-            {aoVivo && (
+            {aoVivo === "ao-vivo" && (
               <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-ok">
                 <span className="h-1.5 w-1.5 animate-livedot rounded-full bg-ok" /> ao vivo
+              </span>
+            )}
+            {aoVivo === "reconectando" && (
+              <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-warn">
+                <span className="h-1.5 w-1.5 animate-livedot rounded-full bg-warn" /> reconectando
               </span>
             )}
           </div>

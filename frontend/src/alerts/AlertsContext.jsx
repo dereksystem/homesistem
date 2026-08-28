@@ -5,47 +5,98 @@ import { useAuth } from "../auth/AuthContext.jsx";
 
 // Fonte ÚNICA de alertas da Coordenação: uma só conexão WebSocket + uma lista,
 // consumida pelo sino (NotificationsBell) e pelo Dashboard.
-const AlertsContext = createContext({ alertas: [], aoVivo: false, marcarLido: () => {} });
+const AlertsContext = createContext({ alertas: [], aoVivo: "offline", marcarLido: () => {} });
 
 const podeVerAlertas = (perfil) => perfil === "ADMINISTRADOR" || perfil === "FARMACEUTICO";
 
 export function AlertsProvider({ children }) {
   const { usuario } = useAuth();
   const [alertas, setAlertas] = useState([]);
-  const [aoVivo, setAoVivo] = useState(false);
+  const [aoVivo, setAoVivo] = useState("offline");
 
   const ativo = !!usuario && podeVerAlertas(usuario.perfil);
 
   useEffect(() => {
     if (!ativo) {
       setAlertas([]);
-      setAoVivo(false);
+      setAoVivo("offline");
       return;
     }
     let montado = true;
+    let ws = null;
+    let tentativa = 0;
+    let timerReconexao = null;
+    let timerPing = null;
+    let timerPong = null;
+    let timerReconciliar = null;
 
-    api.get("/alertas", { params: { apenas_nao_lidos: true } })
-      .then((r) => { if (montado) setAlertas(r.data); })
-      .catch(() => {});
+    const buscar = () =>
+      api.get("/alertas", { params: { apenas_nao_lidos: true } })
+        .then((r) => { if (montado) setAlertas(r.data); })
+        .catch(() => {});
 
-    let ws;
-    const token = getToken();
-    if (token) {
+    const limparTimers = () => {
+      clearInterval(timerPing);
+      clearTimeout(timerPong);
+    };
+
+    const agendarReconexao = () => {
+      if (!montado) return;
+      // 1s, 2s, 4s... até 30s, com jitter para não sincronizar vários clientes.
+      const espera = Math.min(1000 * 2 ** tentativa, 30000) * (0.5 + Math.random() / 2);
+      tentativa += 1;
+      setAoVivo("reconectando");
+      timerReconexao = setTimeout(conectar, espera);
+    };
+
+    const conectar = () => {
+      if (!montado) return;
+      const token = getToken();
+      if (!token) return;
       const proto = location.protocol === "https:" ? "wss" : "ws";
       ws = new WebSocket(`${proto}://${location.host}/api/v1/ws/alertas?token=${token}`);
-      ws.onopen = () => montado && setAoVivo(true);
-      ws.onclose = () => montado && setAoVivo(false);
+
+      ws.onopen = () => {
+        if (!montado) return;
+        tentativa = 0;
+        setAoVivo("ao-vivo");
+        buscar();            // reconcilia o que chegou enquanto estávamos fora
+        timerPing = setInterval(() => {
+          if (ws?.readyState !== WebSocket.OPEN) return;
+          ws.send("ping");
+          // Sem pong na janela, a conexão está morta mesmo parecendo aberta.
+          timerPong = setTimeout(() => ws?.close(), 10000);
+        }, 25000);
+      };
+
       ws.onmessage = (ev) => {
+        if (ev.data === "pong") { clearTimeout(timerPong); return; }
         try {
           const a = JSON.parse(ev.data);
           setAlertas((atual) => (atual.some((x) => x.aleId === a.aleId) ? atual : [a, ...atual]));
         } catch {
-          /* ignora */
+          /* ignora payload inválido */
         }
       };
-    }
 
-    return () => { montado = false; if (ws) ws.close(); };
+      ws.onclose = () => {
+        limparTimers();
+        if (montado) agendarReconexao();
+      };
+    };
+
+    buscar();
+    conectar();
+    // Rede de segurança: mesmo com o socket aparentemente saudável, reconcilia.
+    timerReconciliar = setInterval(buscar, 60000);
+
+    return () => {
+      montado = false;
+      limparTimers();
+      clearTimeout(timerReconexao);
+      clearInterval(timerReconciliar);
+      if (ws) { ws.onclose = null; ws.close(); }   // não reagenda ao desmontar
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ativo, usuario?.usuId]);
 

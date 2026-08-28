@@ -28,8 +28,11 @@ async def ws_alertas(ws: WebSocket, token: str = ""):
 
     await gerenciador.conectar(ws)
     try:
-        # Mantém a conexão viva; mensagens do cliente são ignoradas.
+        # Mantém a conexão viva. Responde ao heartbeat do cliente para que ele
+        # detecte conexão morta (TCP half-open, em que onclose nunca dispara).
         while True:
-            await ws.receive_text()
+            msg = await ws.receive_text()
+            if msg == "ping":
+                await ws.send_text("pong")
     except WebSocketDisconnect:
         gerenciador.desconectar(ws)

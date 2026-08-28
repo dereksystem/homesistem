@@ -44,7 +44,8 @@ export default function NotificationsBell() {
           <div className="flex items-center justify-between border-b border-hair px-3.5 py-2.5">
             <span className="flex items-center gap-2 text-[12.5px] font-bold text-text">
               Notificações
-              {aoVivo && <span className="h-1.5 w-1.5 animate-livedot rounded-full bg-ok" />}
+              {aoVivo === "ao-vivo" && <span className="h-1.5 w-1.5 animate-livedot rounded-full bg-ok" />}
+              {aoVivo === "reconectando" && <span className="h-1.5 w-1.5 animate-livedot rounded-full bg-warn" />}
             </span>
             <span className="text-[11px] text-faint">{alertas.length} não lida(s)</span>
           </div>
