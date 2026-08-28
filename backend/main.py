@@ -50,7 +50,7 @@ logger = logging.getLogger("homecare.kits")
 async def lifespan(app: FastAPI):
     """Sobe o agendador interno de kits junto com o app (substitui cron/.bat)."""
     tarefa = None
-    if settings.kit_scheduler_enabled and not settings.db_name.endswith("_Test"):
+    if settings.kit_scheduler_enabled and not settings.db_name.lower().endswith("_test"):
         tarefa = asyncio.create_task(_agendador_kits())
         logger.info("Agendador de kits iniciado (intervalo %ss).", settings.kit_scheduler_intervalo_seg)
     try:
@@ -196,7 +196,7 @@ def health():
 # --------------------------------------------------------------------------- #
 def _processar_kits_uma_vez() -> int:
     """Gera as requisições dos kits vencidos. Roda em thread (DB síncrono)."""
-    from services import kit_service
+    from services import kit_service, vencidos_service
 
     db = SessionLocal()
     try:
@@ -209,6 +209,9 @@ def _processar_kits_uma_vez() -> int:
         if admin is None:
             return 0
         resultados = kit_service.processar_kits_vencidos(db, admin.usuId)
+        resumo = vencidos_service.varrer_vencidos(db, usuario_id=admin.usuId)
+        if resumo["bloqueados"]:
+            logger.info("Varredura: %d lote(s) vencido(s) bloqueado(s).", resumo["bloqueados"])
         db.commit()
         return sum(1 for r in resultados if r.get("ok"))
     finally:

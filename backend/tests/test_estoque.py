@@ -390,3 +390,44 @@ def test_retirar_vencidos_move_casa_para_quarentena(client, admin, criar):
     assert mov["total"] == 1
     assert mov["itens"][0]["destino"] == "Quarentena"
     assert mov["itens"][0]["quantidade"] == 30
+
+
+def test_varredura_bloqueia_central_mas_nao_a_casa(client, admin, criar):
+    """A varredura move o vencido da farmácia e apenas alerta o da casa do paciente."""
+    from datetime import date, timedelta
+
+    from core.database import SessionLocal
+    from models.alerta import Alerta
+    from models.estoque import EstoqueSaldo
+    from services import vencidos_service
+
+    paciente, casa = criar.paciente_com_casa("Paciente Vencido")
+    produto = criar.produto(nome="Omeprazol 20mg")
+    lote = criar.lote(produto, "L-V", str(date.today() - timedelta(days=3)))
+    criar.entrada(lote, 100, local_id=1)      # farmácia central
+    criar.entrada(lote, 20, local_id=casa)    # casa do paciente
+
+    s = SessionLocal()
+    resumo = vencidos_service.varrer_vencidos(s, usuario_id=1)
+    s.commit()
+
+    assert resumo["bloqueados"] == 1
+
+    central = s.query(EstoqueSaldo).filter(
+        EstoqueSaldo.estLocalId == 1, EstoqueSaldo.estLoteId == lote).first()
+    assert float(central.estQuantidade) == 0.0, "a central deveria ter sido esvaziada"
+
+    na_casa = s.query(EstoqueSaldo).filter(
+        EstoqueSaldo.estLocalId == casa, EstoqueSaldo.estLoteId == lote).first()
+    assert float(na_casa.estQuantidade) == 20.0, "a casa não pode ser movida sem o enfermeiro"
+
+    tipos = {a.aleTipo for a in s.query(Alerta).all()}
+    assert "VENCIDO_NA_CASA" in tipos
+    assert "LOTE_VENCIDO_BLOQUEADO" in tipos
+
+    # Segunda passada no mesmo dia não duplica o alerta da casa.
+    vencidos_service.varrer_vencidos(s, usuario_id=1)
+    s.commit()
+    na_casa_alertas = s.query(Alerta).filter(Alerta.aleTipo == "VENCIDO_NA_CASA").count()
+    assert na_casa_alertas == 1
+    s.close()
