@@ -1,5 +1,16 @@
 """Testes do motor de estoque e FEFO."""
 
+import threading
+import time
+
+import pytest
+
+from core.database import SessionLocal
+from models.enums import TipoMovimentacao
+from models.estoque import EstoqueSaldo
+from services import estoque_service
+from services.estoque_service import EstoqueError
+
 
 def test_fefo_consome_validade_mais_proxima(client, admin, criar):
     pid = criar.produto("FEFO Med")
@@ -96,3 +107,56 @@ def test_local_de_quarentena_existe_no_seed(client, admin):
     assert len(locais) == 1
     assert locais[0]["locNome"] == "Quarentena"
     assert locais[0]["locPacienteId"] is None
+
+
+def test_baixas_concorrentes_nao_perdem_quantidade(client, admin, criar):
+    """Duas baixas de 8 sobre saldo 10: uma passa, a outra é recusada."""
+    from datetime import date, timedelta
+
+    produto = criar.produto(nome="Morfina 10mg")
+    lote = criar.lote(produto, "L1", str(date.today() + timedelta(days=365)))
+    criar.entrada(lote, 10)
+
+    lock_adquirido = threading.Event()
+    recusas = []
+
+    def primeiro():
+        s = SessionLocal()
+        try:
+            estoque_service.saida_fefo(
+                s, produto_id=produto, local_origem_id=1, quantidade=8,
+                usuario_id=1, tipo=TipoMovimentacao.BAIXA,
+            )
+            lock_adquirido.set()   # já travou as linhas; ainda não commitou
+            time.sleep(0.3)        # segura o lock enquanto o segundo tenta
+            s.commit()
+        finally:
+            s.close()
+
+    def segundo():
+        lock_adquirido.wait(timeout=5)
+        s = SessionLocal()
+        try:
+            estoque_service.saida_fefo(   # bloqueia no lock; ao liberar, vê saldo 2
+                s, produto_id=produto, local_origem_id=1, quantidade=8,
+                usuario_id=1, tipo=TipoMovimentacao.BAIXA,
+            )
+            s.commit()
+        except EstoqueError as e:
+            recusas.append(str(e))
+            s.rollback()
+        finally:
+            s.close()
+
+    threads = [threading.Thread(target=primeiro), threading.Thread(target=segundo)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=15)
+
+    assert len(recusas) == 1, f"a segunda baixa deveria ser recusada, veio: {recusas}"
+
+    s = SessionLocal()
+    saldo = s.query(EstoqueSaldo).filter(EstoqueSaldo.estLocalId == 1).first()
+    assert float(saldo.estQuantidade) == 2.0
+    s.close()

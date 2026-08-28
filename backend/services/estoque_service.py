@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.config import settings
@@ -31,18 +32,35 @@ def _dec(valor) -> Decimal:
 
 
 def _ajustar_saldo(db: Session, local_id: int, lote_id: int, delta: Decimal) -> EstoqueSaldo:
-    """Aplica `delta` (positivo ou negativo) ao saldo de (local, lote)."""
+    """Aplica `delta` (positivo ou negativo) ao saldo de (local, lote).
+
+    O SELECT trava a linha para serializar ajustes concorrentes do mesmo saldo.
+    """
     saldo = (
         db.query(EstoqueSaldo)
-        .filter(EstoqueSaldo.estLocalId == local_id, EstoqueSaldo.estLoteId == lote_id)
+        .filter(EstoqueSaldo.estLoteId == lote_id, EstoqueSaldo.estLocalId == local_id)
+        .with_for_update()
         .first()
     )
     if saldo is None:
         if delta < 0:
             raise EstoqueError("Não há saldo deste lote no local de origem.")
-        saldo = EstoqueSaldo(estLocalId=local_id, estLoteId=lote_id, estQuantidade=Decimal("0"))
-        db.add(saldo)
-        db.flush()
+        # Duas entradas simultâneas do mesmo par colidem na UQ_EstoqueSaldo:
+        # desfaz só o savepoint e relê a linha que o outro acabou de criar.
+        try:
+            with db.begin_nested():
+                saldo = EstoqueSaldo(
+                    estLocalId=local_id, estLoteId=lote_id, estQuantidade=Decimal("0")
+                )
+                db.add(saldo)
+                db.flush()
+        except IntegrityError:
+            saldo = (
+                db.query(EstoqueSaldo)
+                .filter(EstoqueSaldo.estLoteId == lote_id, EstoqueSaldo.estLocalId == local_id)
+                .with_for_update()
+                .first()
+            )
 
     novo = _dec(saldo.estQuantidade) + delta
     if novo < 0:
@@ -151,7 +169,12 @@ def registrar_ajuste(
 # Motor FEFO — First Expire, First Out
 # --------------------------------------------------------------------------- #
 def _lotes_fefo(db: Session, local_id: int, produto_id: int):
-    """Lotes de um produto com saldo no local, ordenados por validade mais próxima."""
+    """Lotes de um produto com saldo no local, ordenados por validade mais próxima.
+
+    As linhas de saldo são travadas (FOR UPDATE) para que duas separações
+    simultâneas não leiam o mesmo saldo e uma sobrescreva a baixa da outra.
+    O `of=` restringe o lock a EstoqueSaldo — sem ele o JOIN travaria Lote junto.
+    """
     return (
         db.query(EstoqueSaldo, Lote)
         .join(Lote, Lote.lotId == EstoqueSaldo.estLoteId)
@@ -161,6 +184,7 @@ def _lotes_fefo(db: Session, local_id: int, produto_id: int):
             EstoqueSaldo.estQuantidade > 0,
         )
         .order_by(Lote.lotValidade.asc(), Lote.lotId.asc())
+        .with_for_update(of=EstoqueSaldo)
         .all()
     )
 

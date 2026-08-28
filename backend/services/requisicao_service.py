@@ -165,7 +165,9 @@ def separar(db: Session, req_id: int, usuario_id: int) -> Requisicao:
     _validar_transicao(req, StatusRequisicao.SEPARADO)
     central = _local_central(db)
 
-    for item in req.itens:
+    # Ordem determinística por produto: duas requisições com produtos em comum
+    # tomam os locks na mesma sequência e não se enroscam em deadlock.
+    for item in sorted(req.itens, key=lambda i: i.rqiProdutoId):
         _, enviada = estoque_service.saida_fefo(
             db,
             produto_id=item.rqiProdutoId,
