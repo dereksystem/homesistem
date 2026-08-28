@@ -445,3 +445,65 @@ def test_varredura_bloqueia_central_mas_nao_a_casa(client, admin, criar):
         "um segundo lote vencido na mesma casa nao pode duplicar o alerta"
     )
     s.close()
+
+
+def test_varredura_nao_grava_saldo_de_leitura_obsoleta(client, admin, criar):
+    """Regressão: a varredura lê os vencidos SEM lock e depois grava saldo absoluto.
+
+    Entre a leitura e a gravação, outra transação commita um ajuste. Sem
+    `populate_existing()` no SELECT ... FOR UPDATE, o SQLAlchemy devolve a
+    instância do identity map com o valor pré-lock e a varredura escreve
+    `10 - 10 = 0`, evaporando as 5 unidades que o farmacêutico acabara de somar.
+    """
+    from datetime import date, timedelta
+
+    from core.database import SessionLocal
+    from models.estoque import EstoqueSaldo, Movimentacao
+    from services import estoque_service, vencidos_service
+
+    produto = criar.produto(nome="Amoxicilina 500mg")
+    lote = criar.lote(produto, "L-OBSOLETO", str(date.today() - timedelta(days=2)))
+    criar.entrada(lote, 10, local_id=1)
+
+    s = SessionLocal()
+    try:
+        # 1. Leitura SEM lock — é o que a varredura faz antes de mexer no saldo.
+        vencidos = estoque_service.lotes_vencidos_no_local(s, 1)
+        assert float(vencidos[0][0].estQuantidade) == 10.0
+
+        # 2. Outra transação soma +5 e commita (banco = 15).
+        outra = SessionLocal()
+        try:
+            estoque_service.registrar_ajuste(
+                outra, lote_id=lote, local_id=1, quantidade=5, usuario_id=1,
+                obs="Ajuste concorrente",
+            )
+            outra.commit()
+        finally:
+            outra.close()
+
+        # 3. Só agora a varredura mexe no saldo — precisa enxergar 15, não 10.
+        resumo = vencidos_service.varrer_vencidos(s, usuario_id=1)
+        s.commit()
+        assert resumo["bloqueados"] == 1
+
+        central = s.query(EstoqueSaldo).filter(
+            EstoqueSaldo.estLocalId == 1, EstoqueSaldo.estLoteId == lote).first()
+        assert float(central.estQuantidade) == 0.0
+
+        quarentena = estoque_service.local_quarentena(s)
+        em_quarentena = s.query(EstoqueSaldo).filter(
+            EstoqueSaldo.estLocalId == quarentena.locId,
+            EstoqueSaldo.estLoteId == lote).first()
+        assert float(em_quarentena.estQuantidade) == 15.0, (
+            "as 5 unidades do ajuste concorrente sumiram — saldo gravado de leitura obsoleta"
+        )
+
+        bloqueio = s.query(Movimentacao).filter(
+            Movimentacao.movLoteId == lote,
+            Movimentacao.movTipo == "BLOQUEIO").one()
+        assert float(bloqueio.movQuantidade) == 15.0, (
+            "o livro-razão registrou quantidade diferente do que saiu do saldo"
+        )
+    finally:
+        s.close()

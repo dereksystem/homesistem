@@ -29,11 +29,12 @@ def varrer_vencidos(db: Session, usuario_id: int) -> dict:
     alertas = 0
 
     for central in db.query(Local).filter(Local.locTipo == "CENTRAL", Local.locAtivo == True):  # noqa: E712
-        for saldo, lote, produto in estoque_service.lotes_vencidos_no_local(db, central.locId):
+        for _saldo, lote, produto in estoque_service.lotes_vencidos_no_local(db, central.locId):
+            # Sem `quantidade`: o serviço relê o saldo já sob lock. A tupla acima veio
+            # de uma consulta sem lock e pode estar desatualizada quando chegarmos aqui.
             estoque_service.enviar_para_quarentena(
                 db, local_origem_id=central.locId, lote_id=lote.lotId,
-                quantidade=saldo.estQuantidade, usuario_id=usuario_id,
-                obs="Bloqueio automático por vencimento",
+                usuario_id=usuario_id, obs="Bloqueio automático por vencimento",
             )
             bloqueados += 1
             db.add(Alerta(

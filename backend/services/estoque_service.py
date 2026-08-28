@@ -40,17 +40,36 @@ def _dec(valor) -> Decimal:
     return Decimal(str(valor)).quantize(Decimal("0.001"))
 
 
+def _saldo_travado(db: Session, local_id: int, lote_id: int) -> EstoqueSaldo | None:
+    """Lê o saldo de (local, lote) travado E com os atributos realmente atualizados.
+
+    `with_for_update()` sozinho não basta: o SQL é reemitido e o lock é tomado, mas
+    o SQLAlchemy devolve a instância que já está no identity map SEM sobrescrever os
+    atributos. Quem tivesse lido a linha antes (uma consulta sem lock, por exemplo)
+    continuaria enxergando o valor pré-lock e gravaria um absoluto obsoleto —
+    exatamente a baixa perdida que o lock existe para impedir. `populate_existing()`
+    força a releitura dos atributos.
+
+    O `flush()` antes é obrigatório: `populate_existing()` descarta alteração ainda
+    pendente em memória (a sessão roda com autoflush=False), então uma segunda
+    operação sobre o mesmo saldo na mesma transação perderia a primeira.
+    """
+    db.flush()
+    return (
+        db.query(EstoqueSaldo)
+        .filter(EstoqueSaldo.estLoteId == lote_id, EstoqueSaldo.estLocalId == local_id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
+
+
 def _ajustar_saldo(db: Session, local_id: int, lote_id: int, delta: Decimal) -> EstoqueSaldo:
     """Aplica `delta` (positivo ou negativo) ao saldo de (local, lote).
 
     O SELECT trava a linha para serializar ajustes concorrentes do mesmo saldo.
     """
-    saldo = (
-        db.query(EstoqueSaldo)
-        .filter(EstoqueSaldo.estLoteId == lote_id, EstoqueSaldo.estLocalId == local_id)
-        .with_for_update()
-        .first()
-    )
+    saldo = _saldo_travado(db, local_id, lote_id)
     if saldo is None:
         if delta < 0:
             raise EstoqueError("Não há saldo deste lote no local de origem.")
@@ -64,12 +83,7 @@ def _ajustar_saldo(db: Session, local_id: int, lote_id: int, delta: Decimal) -> 
                 db.add(saldo)
                 db.flush()
         except IntegrityError:
-            saldo = (
-                db.query(EstoqueSaldo)
-                .filter(EstoqueSaldo.estLoteId == lote_id, EstoqueSaldo.estLocalId == local_id)
-                .with_for_update()
-                .first()
-            )
+            saldo = _saldo_travado(db, local_id, lote_id)
             if saldo is None:
                 # Não foi a corrida de UQ_EstoqueSaldo (ex.: FK_EstoqueSaldo_Lote
                 # com lote_id inexistente) — repropaga em vez de mascarar como None.
@@ -555,14 +569,28 @@ def lotes_vencidos_no_local(db: Session, local_id: int):
 
 
 def enviar_para_quarentena(
-    db: Session, *, local_origem_id: int, lote_id: int, quantidade, usuario_id: int, obs=None
+    db: Session, *, local_origem_id: int, lote_id: int, quantidade=None, usuario_id: int, obs=None
 ) -> Movimentacao:
-    """Move um lote vencido do local de origem para a quarentena global."""
+    """Move um lote vencido do local de origem para a quarentena global.
+
+    `quantidade=None` significa "todo o saldo do lote no local", lido já sob lock.
+    É o que a varredura usa: repassar um número lido antes do lock faria o serviço
+    gravar um saldo calculado a partir de leitura obsoleta, apagando o que outra
+    transação tivesse commitado nesse intervalo.
+    """
     lote = db.get(Lote, lote_id)
     if lote is None:
         raise EstoqueError("Lote não encontrado.")
     if lote.lotValidade >= date.today():
         raise EstoqueError("Só é possível bloquear lote vencido.")
+    if quantidade is None:
+        # Trava a origem antes de decidir o quanto mover. Toda quarentena segue a
+        # ordem origem -> quarentena, e nada mais trava a quarentena, então não há
+        # ciclo possível com a ordenação de `registrar_transferencia`.
+        saldo = _saldo_travado(db, local_origem_id, lote_id)
+        if saldo is None or _dec(saldo.estQuantidade) <= 0:
+            raise EstoqueError("Não há saldo deste lote no local de origem.")
+        quantidade = _dec(saldo.estQuantidade)
     quarentena = local_quarentena(db)
     return registrar_transferencia(
         db,
