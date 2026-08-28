@@ -134,6 +134,7 @@ def registrar_saida(
 def registrar_transferencia(
     db: Session, *, lote_id: int, local_origem_id: int, local_destino_id: int,
     quantidade, usuario_id: int, obs=None, requisicao_id: int | None = None,
+    tipo: TipoMovimentacao = TipoMovimentacao.TRANSFERENCIA,
 ) -> Movimentacao:
     """Transferência de um lote entre locais (Farmácia -> Casa, p.ex.)."""
     if local_origem_id == local_destino_id:
@@ -147,7 +148,7 @@ def registrar_transferencia(
     for local_id, delta in sorted([(local_origem_id, -q), (local_destino_id, q)]):
         _ajustar_saldo(db, local_id, lote_id, delta)
     mov = Movimentacao(
-        movTipo=TipoMovimentacao.TRANSFERENCIA.value,
+        movTipo=tipo.value,
         movLoteId=lote_id,
         movOrigemLocalId=local_origem_id,
         movDestinoLocalId=local_destino_id,
@@ -532,3 +533,44 @@ def administracoes_paciente(db: Session, paciente_id: int, limite: int = 100) ->
         }
         for mov, lote, prod, usuario in linhas
     ]
+
+
+# --------------------------------------------------------------------------- #
+# Quarentena de lote vencido
+# --------------------------------------------------------------------------- #
+def lotes_vencidos_no_local(db: Session, local_id: int):
+    """Lotes vencidos que ainda têm saldo no local (candidatos a quarentena)."""
+    return (
+        db.query(EstoqueSaldo, Lote, Produto)
+        .join(Lote, Lote.lotId == EstoqueSaldo.estLoteId)
+        .join(Produto, Produto.proId == Lote.lotProdutoId)
+        .filter(
+            EstoqueSaldo.estLocalId == local_id,
+            EstoqueSaldo.estQuantidade > 0,
+            Lote.lotValidade < date.today(),
+        )
+        .order_by(Lote.lotValidade.asc())
+        .all()
+    )
+
+
+def enviar_para_quarentena(
+    db: Session, *, local_origem_id: int, lote_id: int, quantidade, usuario_id: int, obs=None
+) -> Movimentacao:
+    """Move um lote vencido do local de origem para a quarentena global."""
+    lote = db.get(Lote, lote_id)
+    if lote is None:
+        raise EstoqueError("Lote não encontrado.")
+    if lote.lotValidade >= date.today():
+        raise EstoqueError("Só é possível bloquear lote vencido.")
+    quarentena = local_quarentena(db)
+    return registrar_transferencia(
+        db,
+        lote_id=lote_id,
+        local_origem_id=local_origem_id,
+        local_destino_id=quarentena.locId,
+        quantidade=quantidade,
+        usuario_id=usuario_id,
+        obs=obs or "Bloqueio de lote vencido",
+        tipo=TipoMovimentacao.BLOQUEIO,
+    )

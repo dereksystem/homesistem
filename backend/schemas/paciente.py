@@ -121,6 +121,16 @@ class KitOut(BaseModel):
     itens: list[KitItemOut] = []
 
 
+# ---- Quarentena de lote vencido (escopada ao paciente/Casa) ----
+class ItemQuarentenaCasaIn(BaseModel):
+    lote_id: int
+    quantidade: float
+
+
+class QuarentenaCasaIn(BaseModel):
+    itens: list[ItemQuarentenaCasaIn]
+
+
 # ---- Perda de dosagem ----
 class PerdaCreate(BaseModel):
     produto_id: int

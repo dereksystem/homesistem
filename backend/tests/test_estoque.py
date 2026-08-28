@@ -245,3 +245,42 @@ def test_fefo_usa_lote_curto_e_sinaliza(client, admin, criar):
     assert {m.movLoteId for m in resultado.movimentacoes} == {curto}
     assert resultado.validade_curta is True
     s.close()
+
+
+def test_bloqueio_move_vencido_para_quarentena(client, admin, criar):
+    """Confirmar o bloqueio tira o saldo da origem e registra movimentação BLOQUEIO."""
+    from datetime import date, timedelta
+
+    produto = criar.produto(nome="Captopril 25mg")
+    vencido = criar.lote(produto, "L-V", str(date.today() - timedelta(days=5)))
+    criar.entrada(vencido, 40)
+
+    vencidos = client.get("/api/v1/estoque/vencidos", headers=admin,
+                          params={"local_id": 1}).json()
+    assert len(vencidos) == 1
+    assert vencidos[0]["loteId"] == vencido
+
+    r = client.post("/api/v1/estoque/quarentena", headers=admin, json={
+        "local_origem_id": 1,
+        "itens": [{"lote_id": vencido, "quantidade": 40}],
+        "obs": "Retirado da prateleira",
+    })
+    assert r.status_code == 201
+    assert r.json()[0]["movTipo"] == "BLOQUEIO"
+
+    assert client.get("/api/v1/estoque/vencidos", headers=admin,
+                      params={"local_id": 1}).json() == []
+
+
+def test_bloqueio_recusa_lote_ainda_valido(client, admin, criar):
+    """Só lote vencido pode ir para quarentena."""
+    from datetime import date, timedelta
+
+    produto = criar.produto(nome="Sinvastatina 20mg")
+    valido = criar.lote(produto, "L-OK", str(date.today() + timedelta(days=90)))
+    criar.entrada(valido, 10)
+
+    r = client.post("/api/v1/estoque/quarentena", headers=admin, json={
+        "local_origem_id": 1, "itens": [{"lote_id": valido, "quantidade": 10}],
+    })
+    assert r.status_code == 409

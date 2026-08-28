@@ -44,6 +44,7 @@ from schemas.paciente import (
     PacienteUpdate,
     PerdaCreate,
     PerdaOut,
+    QuarentenaCasaIn,
     ReceitaCreate,
     ReceitaOut,
     SolicitacaoCreate,
@@ -659,6 +660,48 @@ def criar_perda(paciente_id: int, dados: PerdaCreate, db: Session = Depends(get_
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
     return perda
+
+
+# ---- Quarentena de lote vencido (escopada à Casa do paciente) ----
+@router.get("/{paciente_id}/vencidos", dependencies=[Depends(get_current_user)])
+def vencidos_da_casa(paciente_id: int, db: Session = Depends(get_db),
+                     usuario: Usuario = Depends(get_current_user)):
+    """Lotes vencidos que ainda constam no estoque da Casa do paciente."""
+    _exigir_acesso(db, usuario, paciente_id)
+    casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
+    hoje = date.today()
+    return {
+        "casaId": casa.locId,
+        "itens": [
+            {
+                "loteId": lote.lotId, "loteNumero": lote.lotNumero,
+                "validade": str(lote.lotValidade), "produtoId": prod.proId,
+                "produtoNome": prod.proNome, "quantidade": float(s.estQuantidade),
+                "diasVencido": (hoje - lote.lotValidade).days,
+            }
+            for s, lote, prod in estoque_service.lotes_vencidos_no_local(db, casa.locId)
+        ],
+    }
+
+
+@router.post("/{paciente_id}/vencidos/retirar", dependencies=[Depends(get_current_user)])
+def retirar_vencidos(paciente_id: int, dados: QuarentenaCasaIn, db: Session = Depends(get_db),
+                     usuario: Usuario = Depends(get_current_user)):
+    """Enfermeiro confirma a retirada física: move os vencidos da Casa para a quarentena."""
+    _exigir_acesso(db, usuario, paciente_id)
+    casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
+    try:
+        for item in dados.itens:
+            estoque_service.enviar_para_quarentena(
+                db, local_origem_id=casa.locId, lote_id=item.lote_id,
+                quantidade=item.quantidade, usuario_id=usuario.usuId,
+                obs="Retirado pelo enfermeiro na casa do paciente",
+            )
+        db.commit()
+    except EstoqueError as e:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e))
+    return {"retirados": len(dados.itens)}
 
 
 # ---- Resumo da Home do enfermeiro ----

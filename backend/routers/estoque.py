@@ -14,7 +14,9 @@ from schemas.estoque import (
     AjusteIn,
     AlertaValidadeOut,
     EntradaIn,
+    LoteVencidoOut,
     MovimentacaoOut,
+    QuarentenaIn,
     SaidaFefoIn,
     SaldoItemOut,
     TransferenciaFefoIn,
@@ -37,13 +39,8 @@ def _commit_ou_erro(db: Session):
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
 
 
-# --------------------------------------------------------------------------- #
-# Consultas
-# --------------------------------------------------------------------------- #
-@router.get("/saldo/{local_id}", response_model=list[SaldoItemOut],
-            dependencies=[Depends(get_current_user)])
-def saldo(local_id: int, db: Session = Depends(get_db)):
-    linhas = estoque_service.saldo_por_local(db, local_id)
+def _montar_saldo(linhas) -> list[SaldoItemOut]:
+    """Converte as tuplas (saldo, lote, produto) do serviço em SaldoItemOut."""
     return [
         SaldoItemOut(
             localId=s.estLocalId, loteId=lote.lotId, loteNumero=lote.lotNumero,
@@ -52,6 +49,15 @@ def saldo(local_id: int, db: Session = Depends(get_db)):
         )
         for s, lote, prod in linhas
     ]
+
+
+# --------------------------------------------------------------------------- #
+# Consultas
+# --------------------------------------------------------------------------- #
+@router.get("/saldo/{local_id}", response_model=list[SaldoItemOut],
+            dependencies=[Depends(get_current_user)])
+def saldo(local_id: int, db: Session = Depends(get_db)):
+    return _montar_saldo(estoque_service.saldo_por_local(db, local_id))
 
 
 @router.get("/alertas-validade", response_model=list[AlertaValidadeOut],
@@ -180,3 +186,50 @@ def saida_fefo(dados: SaidaFefoIn, db: Session = Depends(get_db),
     for m in movs:
         db.refresh(m)
     return movs
+
+
+# --------------------------------------------------------------------------- #
+# Quarentena de lote vencido
+# --------------------------------------------------------------------------- #
+@router.get("/vencidos", response_model=list[LoteVencidoOut],
+            dependencies=[Depends(get_current_user)])
+def vencidos(local_id: int, db: Session = Depends(get_db)):
+    """Lotes vencidos que ainda têm saldo no local informado."""
+    hoje = date.today()
+    return [
+        LoteVencidoOut(
+            loteId=lote.lotId, loteNumero=lote.lotNumero, validade=lote.lotValidade,
+            produtoId=prod.proId, produtoNome=prod.proNome,
+            quantidade=float(s.estQuantidade), diasVencido=(hoje - lote.lotValidade).days,
+        )
+        for s, lote, prod in estoque_service.lotes_vencidos_no_local(db, local_id)
+    ]
+
+
+@router.post("/quarentena", response_model=list[MovimentacaoOut],
+             status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_current_user)])
+def bloquear(dados: QuarentenaIn, db: Session = Depends(get_db),
+             usuario: Usuario = Depends(get_current_user)):
+    """Confirma a retirada física de lotes vencidos e os move para a quarentena."""
+    movs = []
+    try:
+        for item in dados.itens:
+            movs.append(estoque_service.enviar_para_quarentena(
+                db, local_origem_id=dados.local_origem_id, lote_id=item.lote_id,
+                quantidade=item.quantidade, usuario_id=usuario.usuId, obs=dados.obs,
+            ))
+    except EstoqueError as e:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e))
+    _commit_ou_erro(db)
+    for m in movs:
+        db.refresh(m)
+    return movs
+
+
+@router.get("/quarentena", response_model=list[SaldoItemOut],
+            dependencies=[Depends(_pode_operar)])
+def saldo_quarentena(db: Session = Depends(get_db)):
+    """Saldo em quarentena — relatório do que foi bloqueado por vencimento."""
+    quarentena = estoque_service.local_quarentena(db)
+    return _montar_saldo(estoque_service.saldo_por_local(db, quarentena.locId))

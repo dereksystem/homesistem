@@ -89,3 +89,27 @@ class SaldoItemOut(BaseModel):
 
 class AlertaValidadeOut(SaldoItemOut):
     diasParaVencer: int
+
+
+# ---- Quarentena de lote vencido ----
+class LoteVencidoOut(BaseModel):
+    """Lote vencido com saldo em um local."""
+
+    loteId: int
+    loteNumero: str
+    validade: date
+    produtoId: int
+    produtoNome: str
+    quantidade: float
+    diasVencido: int
+
+
+class ItemQuarentenaIn(BaseModel):
+    lote_id: int
+    quantidade: float
+
+
+class QuarentenaIn(BaseModel):
+    local_origem_id: int
+    itens: list[ItemQuarentenaIn]
+    obs: str | None = None
