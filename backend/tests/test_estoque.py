@@ -141,6 +141,39 @@ def test_local_de_quarentena_existe_no_seed(client, admin):
     assert locais[0]["locPacienteId"] is None
 
 
+def test_nao_cria_segunda_quarentena(client, admin):
+    """Um segundo BLOQUEIO ativo tornaria arbitrário o destino dos vencidos."""
+    r = client.post("/api/v1/locais", headers=admin,
+                    json={"locNome": "Quarentena 2", "locTipo": "BLOQUEIO"})
+    assert r.status_code == 409, r.text
+    assert "quarentena" in r.json()["detail"].lower()
+    locais = client.get("/api/v1/locais", headers=admin, params={"tipo": "BLOQUEIO"}).json()
+    assert len(locais) == 1, "a quarentena tem de continuar única"
+
+
+def test_quarentena_com_paciente_e_422_nao_500(client, admin):
+    """BLOQUEIO com paciente é incoerente: recusa no Pydantic, não no CHECK do banco."""
+    r = client.post("/api/v1/locais", headers=admin,
+                    json={"locNome": "Quarentena do Zé", "locTipo": "BLOQUEIO",
+                          "locPacienteId": 1})
+    assert r.status_code == 422, r.text
+
+
+def test_nao_desativa_a_quarentena(client, admin):
+    """Desativar a quarentena travaria a varredura e, com ela, a geração de kits."""
+    quarentena = client.get("/api/v1/locais", headers=admin,
+                            params={"tipo": "BLOQUEIO"}).json()[0]["locId"]
+
+    r = client.delete(f"/api/v1/locais/{quarentena}", headers=admin)
+    assert r.status_code == 409, r.text
+
+    # O PUT é o mesmo buraco por outra porta.
+    r = client.put(f"/api/v1/locais/{quarentena}", headers=admin, json={"locAtivo": False})
+    assert r.status_code == 409, r.text
+
+    assert client.get(f"/api/v1/locais/{quarentena}", headers=admin).json()["locAtivo"] is True
+
+
 def test_baixas_concorrentes_nao_perdem_quantidade(client, admin, criar):
     """Duas baixas de 8 sobre saldo 10: uma passa, a outra é recusada."""
     from datetime import date, timedelta
