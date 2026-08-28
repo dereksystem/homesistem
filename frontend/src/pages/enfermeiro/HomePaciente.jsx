@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Boxes, ChevronRight, ShoppingCart, User } from "lucide-react";
+import { Boxes, ChevronRight, PackageX, ShoppingCart, User } from "lucide-react";
 import api from "../../api/client.js";
 import { usePaciente } from "../../patient/PatientContext.jsx";
 import { Badge, statusReq } from "../../components/ui.jsx";
@@ -23,6 +23,9 @@ export default function HomePaciente() {
   if (!resumo) return <p className="p-4 text-[12.5px] text-dim">Carregando…</p>;
 
   const baixo = resumo.estoqueBaixo.length;
+  // O alerta VENCIDO_NA_CASA vai para a Coordenação; o enfermeiro só fica sabendo
+  // por aqui. Sem este aviso, o vencido fica na casa até alguém abrir a tela por acaso.
+  const vencidos = resumo.vencidos ?? 0;
 
   return (
     <div className="flex flex-col pb-5 animate-[fadein_.2s_ease]">
@@ -48,6 +51,25 @@ export default function HomePaciente() {
           </div>
         </div>
       </div>
+
+      {/* Medicamento vencido na casa — o enfermeiro é quem precisa separar */}
+      {vencidos > 0 && (
+        <Link to="/vencidos"
+              className="mx-3.5 mt-[18px] flex items-center gap-3 rounded-[16px] border border-danger bg-danger-bg p-3.5">
+          <span className="grid h-10 w-10 flex-none place-items-center rounded-[12px] bg-white/60 text-danger">
+            <PackageX size={21} strokeWidth={1.7} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-bold text-danger">
+              {vencidos} {vencidos === 1 ? "item vencido" : "itens vencidos"} nesta casa
+            </div>
+            <div className="mt-px text-[11.5px] text-danger">
+              Separe o medicamento e confirme a retirada.
+            </div>
+          </div>
+          <ChevronRight size={18} className="flex-none text-danger" />
+        </Link>
+      )}
 
       {/* Atalhos */}
       <div className="mx-3.5 mt-[18px]">

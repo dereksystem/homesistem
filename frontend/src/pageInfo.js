@@ -102,7 +102,10 @@ const ENFERMEIRO = {
   "/": {
     titulo: "Início do paciente",
     resumo: "Resumo do paciente que você está atendendo.",
-    topicos: ["Dados do paciente, pedidos em aberto e alertas de estoque baixo."],
+    topicos: [
+      "Dados do paciente, pedidos em aberto e alertas de estoque baixo.",
+      "Aviso de medicamento vencido na casa, com atalho para a retirada.",
+    ],
   },
   "/administracao": {
     titulo: "Administrar medicamento",

@@ -711,7 +711,14 @@ def retirar_vencidos(paciente_id: int, dados: QuarentenaCasaIn, db: Session = De
 @router.get("/{paciente_id}/resumo")
 def resumo(paciente_id: int, db: Session = Depends(get_db),
            usuario: Usuario = Depends(get_current_user)):
-    """Resumo para a Home: dados do paciente, pedidos em aberto e alertas de estoque baixo."""
+    """Resumo para a Home: paciente, pedidos em aberto, estoque baixo e vencidos na casa.
+
+    `vencidos` existe porque o alerta VENCIDO_NA_CASA nasce com destino
+    FARMACEUTICO e `GET /alertas` é restrito à Coordenação — ou seja, o enfermeiro,
+    que é quem precisa separar o medicamento, nunca o recebe. Sem este contador a
+    tela "Retirar vencidos" só apareceria para quem fosse procurá-la por conta
+    própria, e o vencido ficaria indefinidamente na casa do paciente.
+    """
     paciente = _exigir_acesso(db, usuario, paciente_id)
     abertos = [
         r for r in requisicao_service.listar(db, paciente_id=paciente_id)
@@ -721,6 +728,11 @@ def resumo(paciente_id: int, db: Session = Depends(get_db),
         baixo = [i for i in estoque_service.estoque_minimo_paciente(db, paciente_id) if i["abaixo"]]
     except EstoqueError:
         baixo = []
+    try:
+        casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
+        vencidos = len(estoque_service.lotes_vencidos_no_local(db, casa.locId))
+    except EstoqueError:
+        vencidos = 0
     return {
         "paciente": {"pacId": paciente.pacId, "pacNome": paciente.pacNome,
                      "pacDocumento": paciente.pacDocumento},
@@ -729,4 +741,5 @@ def resumo(paciente_id: int, db: Session = Depends(get_db),
              "itens": len(r.itens)} for r in abertos
         ],
         "estoqueBaixo": baixo,
+        "vencidos": vencidos,
     }

@@ -540,3 +540,33 @@ def test_varredura_nao_grava_saldo_de_leitura_obsoleta(client, admin, criar):
         )
     finally:
         s.close()
+
+
+def test_resumo_do_paciente_conta_vencidos_na_casa(client, admin, criar):
+    """O enfermeiro descobre o vencido pela Home — o alerta VENCIDO_NA_CASA vai para a
+    Coordenação e `GET /alertas` é restrito a ADMINISTRADOR/FARMACEUTICO."""
+    from datetime import date, timedelta
+
+    pac, casa = criar.paciente_com_casa("Paciente Home Vencidos")
+    email = "enf.home.vencidos@homecare.local"
+    enf_id = criar.enfermeiro("Enf Home Vencidos", email)
+    criar.vincular(pac, enf_id)
+    tok = _token_enfermeiro(client, email)
+
+    # Sem nada vencido na casa, o contador é zero.
+    assert client.get(f"/api/v1/pacientes/{pac}/resumo", headers=tok).json()["vencidos"] == 0
+
+    produto = criar.produto(nome="Captopril 25mg")
+    lote = criar.lote(produto, "L-HOME-V", str(date.today() - timedelta(days=4)))
+    criar.entrada(lote, 12)
+    client.post("/api/v1/estoque/transferencia", headers=admin,
+                json={"lote_id": lote, "local_origem_id": 1,
+                      "local_destino_id": casa, "quantidade": 12})
+
+    assert client.get(f"/api/v1/pacientes/{pac}/resumo", headers=tok).json()["vencidos"] == 1
+
+    # Depois da retirada confirmada pelo enfermeiro, o aviso some da Home.
+    r = client.post(f"/api/v1/pacientes/{pac}/vencidos/retirar", headers=tok,
+                    json={"itens": [{"lote_id": lote, "quantidade": 12}]})
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/v1/pacientes/{pac}/resumo", headers=tok).json()["vencidos"] == 0
