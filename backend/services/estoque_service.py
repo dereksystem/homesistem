@@ -568,6 +568,37 @@ def lotes_vencidos_no_local(db: Session, local_id: int):
     )
 
 
+def procedencia_da_quarentena(db: Session, quarentena_id: int) -> dict[int, list[dict]]:
+    """Por lote, quanto cada local de origem mandou para a quarentena.
+
+    Sai direto do livro-razão: todo bloqueio grava `movOrigemLocalId`. É o que faz
+    de `saldo_por_local(quarentena)` um relatório de descarte com procedência —
+    a razão de a quarentena ser um Local global e não um status do lote.
+    """
+    linhas = (
+        db.query(
+            Movimentacao.movLoteId,
+            Movimentacao.movOrigemLocalId,
+            Local.locNome,
+            func.sum(Movimentacao.movQuantidade).label("quantidade"),
+        )
+        .join(Local, Local.locId == Movimentacao.movOrigemLocalId)
+        .filter(
+            Movimentacao.movTipo == TipoMovimentacao.BLOQUEIO.value,
+            Movimentacao.movDestinoLocalId == quarentena_id,
+        )
+        .group_by(Movimentacao.movLoteId, Movimentacao.movOrigemLocalId, Local.locNome)
+        .order_by(Local.locNome.asc())
+        .all()
+    )
+    por_lote: dict[int, list[dict]] = {}
+    for lote_id, local_id, local_nome, quantidade in linhas:
+        por_lote.setdefault(lote_id, []).append(
+            {"localId": local_id, "localNome": local_nome, "quantidade": float(quantidade)}
+        )
+    return por_lote
+
+
 def enviar_para_quarentena(
     db: Session, *, local_origem_id: int, lote_id: int, quantidade=None, usuario_id: int, obs=None
 ) -> Movimentacao:

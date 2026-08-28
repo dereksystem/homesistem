@@ -570,3 +570,36 @@ def test_resumo_do_paciente_conta_vencidos_na_casa(client, admin, criar):
                     json={"itens": [{"lote_id": lote, "quantidade": 12}]})
     assert r.status_code == 200, r.text
     assert client.get(f"/api/v1/pacientes/{pac}/resumo", headers=tok).json()["vencidos"] == 0
+
+
+def test_quarentena_relata_procedencia(client, admin, criar):
+    """GET /estoque/quarentena é o relatório de descarte: precisa dizer de onde veio.
+
+    O mesmo lote bloqueado na farmácia e na casa do paciente aparece com as duas
+    procedências, cada uma com a sua quantidade.
+    """
+    from datetime import date, timedelta
+
+    pac, casa = criar.paciente_com_casa("Paciente Procedencia")
+    produto = criar.produto(nome="Metformina 850mg")
+    lote = criar.lote(produto, "L-PROC", str(date.today() - timedelta(days=6)))
+    criar.entrada(lote, 50)  # 50 na Central
+    client.post("/api/v1/estoque/transferencia", headers=admin,
+                json={"lote_id": lote, "local_origem_id": 1,
+                      "local_destino_id": casa, "quantidade": 20})  # 30 Central / 20 Casa
+
+    # Bloqueio na farmácia (30) e retirada confirmada na casa (20).
+    assert client.post("/api/v1/estoque/quarentena", headers=admin, json={
+        "local_origem_id": 1, "itens": [{"lote_id": lote, "quantidade": 30}],
+    }).status_code == 201
+    assert client.post(f"/api/v1/pacientes/{pac}/vencidos/retirar", headers=admin,
+                       json={"itens": [{"lote_id": lote, "quantidade": 20}]}).status_code == 200
+
+    itens = client.get("/api/v1/estoque/quarentena", headers=admin).json()
+    assert len(itens) == 1
+    item = itens[0]
+    assert item["loteNumero"] == "L-PROC" and item["quantidade"] == 50.0
+
+    procedencia = {p["localNome"]: p["quantidade"] for p in item["procedencia"]}
+    assert procedencia == {"Farmácia Central": 30.0, "Casa Paciente Procedencia": 20.0}, procedencia
+    assert all(p["localId"] for p in item["procedencia"])

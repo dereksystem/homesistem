@@ -19,6 +19,7 @@ from schemas.estoque import (
     QuarentenaIn,
     SaidaFefoIn,
     SaldoItemOut,
+    SaldoQuarentenaOut,
     TransferenciaFefoIn,
     TransferenciaLoteIn,
 )
@@ -227,9 +228,23 @@ def bloquear(dados: QuarentenaIn, db: Session = Depends(get_db),
     return movs
 
 
-@router.get("/quarentena", response_model=list[SaldoItemOut],
+@router.get("/quarentena", response_model=list[SaldoQuarentenaOut],
             dependencies=[Depends(_pode_operar)])
 def saldo_quarentena(db: Session = Depends(get_db)):
-    """Saldo em quarentena — relatório do que foi bloqueado por vencimento."""
+    """Saldo em quarentena COM procedência — é o relatório de descarte.
+
+    A procedência não é enfeite: é o que justifica a quarentena ser um Local
+    global em vez de um status de lote. Sem ela, o relatório não diz de qual
+    farmácia ou de qual casa o material bloqueado saiu.
+    """
     quarentena = estoque_service.local_quarentena(db)
-    return _montar_saldo(estoque_service.saldo_por_local(db, quarentena.locId))
+    procedencias = estoque_service.procedencia_da_quarentena(db, quarentena.locId)
+    return [
+        SaldoQuarentenaOut(
+            localId=s.estLocalId, loteId=lote.lotId, loteNumero=lote.lotNumero,
+            validade=lote.lotValidade, produtoId=prod.proId, produtoNome=prod.proNome,
+            quantidade=float(s.estQuantidade),
+            procedencia=procedencias.get(lote.lotId, []),
+        )
+        for s, lote, prod in estoque_service.saldo_por_local(db, quarentena.locId)
+    ]
