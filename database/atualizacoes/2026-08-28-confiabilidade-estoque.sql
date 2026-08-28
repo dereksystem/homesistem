@@ -50,6 +50,11 @@ ALTER TABLE "Local" DROP CONSTRAINT IF EXISTS "CK_Local_Tipo";
 ALTER TABLE "Local" ADD CONSTRAINT "CK_Local_Tipo"
     CHECK ("locTipo" IN ('CENTRAL', 'SATELITE', 'BLOQUEIO'));
 
+-- Atenção: antes desta entrega a constraint se chamava "CK_Local_PacienteCoerente".
+-- Um banco existente ainda carrega o nome antigo; sem derrubá-lo aqui, a regra
+-- velha sobrevive, o INSERT da Quarentena a viola e a transação inteira aborta
+-- (o COMMIT vira ROLLBACK e "reqCoberturaDias" também se perde).
+ALTER TABLE "Local" DROP CONSTRAINT IF EXISTS "CK_Local_PacienteCoerente";
 ALTER TABLE "Local" DROP CONSTRAINT IF EXISTS "CK_Local_PacienteId";
 ALTER TABLE "Local" ADD CONSTRAINT "CK_Local_PacienteId" CHECK (
     ("locTipo" = 'SATELITE' AND "locPacienteId" IS NOT NULL) OR
