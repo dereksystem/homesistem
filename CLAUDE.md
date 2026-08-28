@@ -15,7 +15,7 @@ Este arquivo é lido automaticamente pelo Claude Code ao iniciar uma sessão nes
 
 ## Stack Definida
 
-- **Banco de Dados:** SQL Server
+- **Banco de Dados:** PostgreSQL (via SQLAlchemy + psycopg 3)
 - **Backend:** Python + FastAPI
 - **Frontend:** React.js + Tailwind CSS
 - **Autenticação:** JWT
@@ -87,10 +87,48 @@ homecare/
 
 ---
 
-## Próximos Passos (Fase 1 ativa)
+## Estado atual
 
-- [ ] Criar schema do banco de dados (`database/schema.sql`)
-- [ ] Configurar projeto FastAPI com estrutura de pastas
-- [ ] Implementar autenticação JWT com RBAC
-- [ ] CRUDs de Pacientes, Fornecedores e Produtos
-- [ ] Parser de XML de NF-e (`utils/nfe_parser.py`)
+Roadmap das Fases 1–5 concluído (auth/RBAC, CRUDs, estoque/FEFO, NF-e, requisições com
+recebimento em trânsito, dashboard/kanban, WebSocket, relatórios, log de auditoria, pedido
+de compra). **~123 endpoints REST + WebSocket · 64 testes.**
+
+- **Cadastro de Paciente** reformulado em 6 abas: Principal (dados + endereço), Enfermeiro
+  (vínculos + Escala/plantão por regime 12x36/24x48/24x72/24x24 com substituição/exclusão/
+  edição em lote), Prescrição (multi-medicamento, arquivar, criar solicitação), **Kit** (kit
+  periódico que gera requisição agendada a cada N dias — **agendador interno** no backend
+  (`lifespan` em `main.py`); `processar_kits.py` + `.bat` são alternativa via SO), Envios, Perdas.
+- **Casa automática:** ao cadastrar o paciente (ou na 1ª requisição) o sistema cria o almoxarifado
+  satélite (Casa) — `estoque_service.garantir_casa_do_paciente`.
+- **Cadastro de Estoque/Produto** (em fases): Fases 1–2 prontas (menu Estoque; grid de produtos
+  paginado/busca/filtros; Aba Principal completa + cadastros rápidos; sub-CRUDs Unidade/Forma/
+  Fabricante/Grupo/Sub grupo; Aba Estoque do medicamento com lotes/validade/alerta; Aba Perdas (Fase 3):
+  perdas do produto em todos os pacientes com filtros de período/paciente + impressão; Aba Movimentação
+  (Fase 4): extrato do livro-razão do produto — entradas/envios/baixas/perdas/ajustes com origem→destino,
+  usuário e nº da requisição, filtros de período/tipo + impressão). **Módulo completo (Fases 1–4).**
+- **Interface redesenhada** (design system por tokens em `frontend/src/index.css` +
+  `tailwind.config.js`, tema claro/escuro, fontes **Public Sans + JetBrains Mono**); Painel =
+  monitor de requisições em tela cheia.
+- **UX / responsividade (Fase D):** painel **responsivo** (sidebar vira drawer; tabelas viram
+  **cartões empilhados** no mobile via `hidden sm:block` + lista `sm:hidden`); navegação unificada
+  em `src/menu.js` (alterna sidebar/topbar) + **busca Ctrl+K** (`CommandPalette`); header web com
+  **`UserMenu`**; alertas com **fonte única** (`AlertsContext` — um só WebSocket p/ sino + dashboard);
+  feedback por **toast** (`components/Toast.jsx`, `useToast`) e `Skeleton`/`EmptyState`/`IconBtn` no kit de UI.
+- **Botão de informação por tela** (ⓘ no topo): textos centralizados em `frontend/src/pageInfo.js`
+  (`PageInfoButton`). **Convenção:** ao criar ou mudar a função de uma tela, atualize a entrada
+  correspondente nesse arquivo para a descrição não ficar desatualizada.
+- **Banco:** **PostgreSQL** (migrado do SQL Server). O `database/schema.sql` é a fonte da
+  verdade (DDL puro, **identificadores entre aspas** para casar com o case que o ORM gera).
+  As migrations T-SQL em `database/migrations/*.sql` são **históricas** (pré-migração) — ao
+  mudar o modelo, atualize o `schema.sql` e o modelo SQLAlchemy. Conexão: `postgresql+psycopg`
+  (vars `DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD` no `.env`).
+- **Rodar (Windows):** `Iniciar/iniciar.bat`. O backend roda em `:8000`; se iniciado sem
+  `--reload`, reinicie-o após mudanças de código.
+
+> **Próximas fases (pendentes):** A — deploy online (HTTPS real com domínio, banco gerenciado +
+> backups, segredos de produção, origem única); B — segurança & LGPD (CORS restrito, rate limit,
+> política de senha, base legal/retenção); C — multi-tenant; E — funcionalidades (offline-first no
+> PWA, push, BI/relatórios); F — piloto real. Detalhes no `README.md` (seção **Roadmap**).
+
+> Documentação detalhada: `README.md` (raiz), `backend/README.md`, `frontend/README.md`.
+> `PLANO_FASE1.md` é histórico (planejamento da Fase 1).

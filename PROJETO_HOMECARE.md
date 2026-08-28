@@ -1,5 +1,16 @@
 # PROJETO HOMECARE — Sistema de Gestão de Medicamentos e Estoque
 
+> **Status:** este é o documento de **visão original**. O roadmap das 5 fases abaixo já foi
+> **implementado** (backend FastAPI + frontend PWA contra PostgreSQL), além de: **redesign de
+> interface** (design system, tema claro/escuro), **cadastro de paciente completo** (endereço,
+> escala de plantão, prescrições, perdas, **Kit periódico**), módulo de **Estoque/Produto** (Fases 1–4),
+> **Casa automática** do paciente, e a **Fase D de polimento de UX** (painel responsivo, navegação
+> unificada + Ctrl+K, alertas via WebSocket único, toast/skeleton/cartões no mobile).
+>
+> **Próximas fases (pendentes):** A — deploy online · B — segurança & LGPD · C — multi-tenant ·
+> E — funcionalidades (offline-first, push, BI) · F — piloto. Detalhes na seção **Roadmap** do
+> `README.md`. Para o estado atual e como rodar, veja `README.md`, `backend/README.md` e `frontend/README.md`.
+
 ## Visão Geral
 
 Sistema Web Responsivo (PWA) voltado para serviços de **Home Care**, integrando a farmácia central com os estoques nas casas dos pacientes. O sistema conecta enfermeiros em campo (via celular) com a equipe da farmácia (via desktop) em tempo real.
@@ -20,7 +31,7 @@ Sistema Web Responsivo (PWA) voltado para serviços de **Home Care**, integrando
 
 | Camada | Tecnologia | Justificativa |
 |---|---|---|
-| **Banco de Dados** | SQL Server | Robusto, transações críticas, integridade relacional |
+| **Banco de Dados** | PostgreSQL | Robusto, transações críticas, integridade relacional, sem custo de licença |
 | **Backend / API** | Python + FastAPI | Excelente para parse de XML (NF-e), JWT, automações |
 | **Frontend** | React.js + Tailwind CSS | Mobile-First, componentes reutilizáveis, PWA |
 | **Alertas em Tempo Real** | WebSockets (nativo FastAPI) | Notificações instantâneas sem recarregar a página |
@@ -72,7 +83,7 @@ Sistema Web Responsivo (PWA) voltado para serviços de **Home Care**, integrando
 ## Roadmap de Desenvolvimento (5 Fases)
 
 ### Fase 1 — Fundação de Dados e Backend Core (Semanas 1–3)
-- Modelagem do banco de dados relacional no SQL Server
+- Modelagem do banco de dados relacional no PostgreSQL
 - Tabelas: produtos, código de barras, lotes, múltiplos estoques, histórico de movimentação
 - APIs de login e cadastros básicos (Pacientes, Fornecedores, Produtos)
 

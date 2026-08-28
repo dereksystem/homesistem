@@ -1,0 +1,50 @@
+CADASTRO DE ESTOQUE 
+
+Diagrama do menu de Cadastro (referenciando somente o Estoque manter a base da aplicação)
+Cadastro
+	|-------Estoque
+		|-------Produto
+		|-------Unidade
+		|-------Forma Farmacêutica
+		|-------Laboratorio/Fabricante
+		|-------Grupo
+		|-------Sub Grupo
+
+Sub menu de cadastro de Produto funcionamento da tela, ao clicar no sub menu protudo trazer uma grid com os produtos listados incluir paginação na grid (com opção de escolher quantos produtos por pagina padrão 20 por pagina) incluir pesquisa na grid e filtro para listar os produtos (filtro de estoque, por grupo, por sub grupo [se escolher o grupo], por ativo ou inativo) colocar na tela um botão para cadastrar novo produto.
+ao cadastrar novo produto colocar na tela para preencher:
+		Aba Principal 
+Nome Comercial: O nome de marca do produto (ex: Novalgina).
+Princípio Ativo (Nome Genérico): A substância química ativa (ex: Dipirona Monoidratada). Isso é vital para evitar que o paciente tome dois remédios diferentes com o mesmo efeito (permitir o cadastro de mais e um principio ativo).
+Forma Farmacêutica: Como o medicamento se apresenta (comprimido, xarope, pomada, solução injetável, gotas).
+Concentração/Dosagem: A força do medicamento (ex: 500 mg, 10 mg/mL, 50 mcg).
+Unidade Dosagem: vincular a unidades cadastradas e complemento da informação Concentração/Dosagem
+Fabricante/Laboratório: Quem produz o medicamento (ex: Eurofarma, EMS, Medley).
+Unidade de Medida de Entrada vs. Saída: Como você compra vs. como você usa. Exemplo: compra em Caixa (com 30) e dispensa em Comprimido (unidade).
+Condições de Armazenamento: Alertas se o medicamento precisa de geladeira (2°C a 8°C) ou se é termolábil 
+Escolher Grupo 
+Escolher Sub Grupo
+incluir botão para marcar como ativo/desativado o medicamento 
+	
+	colocar um botão de cadastro dos das funções (Unidade / Forma Farmacêutica / Laboratorio/Fabricante / Grupo / Sub Grupo)
+
+		Aba Estoque do Medicamento 
+	Grid de todos os Lotes cadastrados do medicamento, mostrar data de validade, mostrar data de entrada 
+	acima do Grid mostrar o Estoque total do medicamento, data da ultima entrada, e caso tenha algum lote próximo ao vencimento gerar um alerta e na grid trazer ele no topo e com cor diferente para se destacar
+		
+
+		Aba Perdas
+Mostrar uma grid com todas as perdas lançadas do medicamento colocar data, dosagem, unidade dosagem, paciente, enfermeiro que lançou a perda, incluir botão para para impressão, filtro de data inicial e final, filtro de paciente , filtro de enfermeiro 
+
+ 	
+Aba Movimentação
+trazer um grid com opção de escolha de filtro de data inical e final aonde mostra toda movimentação do medicamento seja entrada, envio ou perda mostrar data e numero da requisição da perda e da entrada para poder localizar 
+
+
+	Sub menu Unidade 
+	Cadastro simples de unidade aonde seleciono as siglas, incluo uma descrição marco ela como ativa/inativa colocar regra para não ter siglas duplicadas 
+
+	Sub Menu Forma Farmacêutica
+	Desenvolva uma aba simples com as formas como o medicamento é apresentado e inclua a opção de cadastro de novas formas
+
+	Sub Menu Laboratorio/Fabricantes
+	cadastro simples de fabricantes/Marcas de medicamentos 
