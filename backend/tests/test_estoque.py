@@ -13,9 +13,11 @@ from services.estoque_service import EstoqueError
 
 
 def test_fefo_consome_validade_mais_proxima(client, admin, criar):
+    from datetime import date, timedelta
+
     pid = criar.produto("FEFO Med")
-    cedo = criar.lote(pid, "CEDO", "2026-07-01")
-    tarde = criar.lote(pid, "TARDE", "2027-01-01")
+    cedo = criar.lote(pid, "CEDO", str(date.today() + timedelta(days=30)))
+    tarde = criar.lote(pid, "TARDE", str(date.today() + timedelta(days=365)))
     criar.entrada(cedo, 10)
     criar.entrada(tarde, 10)
 
@@ -45,6 +47,36 @@ def test_saldo_insuficiente_409(client, admin, criar):
         headers=admin,
         json={"produto_id": pid, "local_origem_id": 1, "quantidade": 10},
     )
+    assert r.status_code == 409
+
+
+def test_fefo_ignora_lote_vencido(client, admin, criar):
+    """Havendo lote válido, o vencido nunca é consumido — mesmo vencendo antes."""
+    from datetime import date, timedelta
+
+    produto = criar.produto(nome="Dipirona 500mg")
+    vencido = criar.lote(produto, "L-VENCIDO", str(date.today() - timedelta(days=60)))
+    valido = criar.lote(produto, "L-VALIDO", str(date.today() + timedelta(days=365)))
+    criar.entrada(vencido, 100)
+    criar.entrada(valido, 100)
+
+    r = client.post("/api/v1/estoque/saida-fefo", headers=admin,
+                    json={"produto_id": produto, "local_origem_id": 1, "quantidade": 10})
+    assert r.status_code == 201
+    lotes_usados = {m["movLoteId"] for m in r.json()}
+    assert lotes_usados == {valido}, "o FEFO consumiu o lote vencido"
+
+
+def test_fefo_recusa_quando_so_ha_lote_vencido(client, admin, criar):
+    """Só com lote vencido em estoque, a saída é recusada — nunca dispensa vencido."""
+    from datetime import date, timedelta
+
+    produto = criar.produto(nome="Amoxicilina 500mg")
+    vencido = criar.lote(produto, "L-V", str(date.today() - timedelta(days=1)))
+    criar.entrada(vencido, 50)
+
+    r = client.post("/api/v1/estoque/saida-fefo", headers=admin,
+                    json={"produto_id": produto, "local_origem_id": 1, "quantidade": 1})
     assert r.status_code == 409
 
 

@@ -178,6 +178,9 @@ def registrar_ajuste(
 def _lotes_fefo(db: Session, local_id: int, produto_id: int):
     """Lotes de um produto com saldo no local, ordenados por validade mais próxima.
 
+    Lotes vencidos são excluídos: sem isso o FEFO os priorizaria justamente por
+    vencerem antes, dispensando medicamento vencido ao paciente.
+
     As linhas de saldo são travadas (FOR UPDATE) para que duas separações
     simultâneas não leiam o mesmo saldo e uma sobrescreva a baixa da outra.
     O `of=` restringe o lock a EstoqueSaldo — sem ele o JOIN travaria Lote junto.
@@ -189,6 +192,7 @@ def _lotes_fefo(db: Session, local_id: int, produto_id: int):
             EstoqueSaldo.estLocalId == local_id,
             Lote.lotProdutoId == produto_id,
             EstoqueSaldo.estQuantidade > 0,
+            Lote.lotValidade >= date.today(),
         )
         .order_by(Lote.lotValidade.asc(), Lote.lotId.asc())
         .with_for_update(of=EstoqueSaldo)
