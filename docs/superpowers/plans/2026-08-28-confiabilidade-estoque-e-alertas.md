@@ -644,8 +644,9 @@ def test_requisicao_do_kit_grava_cobertura(client, admin, criar):
 
     paciente, _casa = criar.paciente_com_casa("Paciente Kit Cobertura")
     produto = criar.produto(nome="Metformina 850mg")
+    # KitCreate usa snake_case (paciente_id/nome/intervalo_dias); a resposta é KitOut em camelCase.
     kit = client.post("/api/v1/kits", headers=admin, json={
-        "kitPacienteId": paciente, "kitNome": "Kit mensal", "kitIntervaloDias": 30,
+        "paciente_id": paciente, "nome": "Kit mensal", "intervalo_dias": 30,
         "itens": [{"produto_id": produto, "quantidade": 30}],
     }).json()["kitId"]
 
@@ -1007,10 +1008,19 @@ trabalha por paciente (`/pacientes/{id}/estoque`, `/pacientes/{id}/perdas`). Acr
 equivalente em `backend/routers/pacientes.py`, junto das outras rotas de paciente, para herdar o
 RBAC por paciente que já existe ali:
 
+Atenção ao padrão de RBAC deste arquivo: **não existe** dependência `_pode_ver_paciente`. O
+`_pode_editar` que está no topo do módulo é `require_perfil(ADMINISTRADOR, FARMACEUTICO)` e
+**exclui o enfermeiro** — usá-lo aqui quebraria justamente quem precisa da tela. As rotas do
+enfermeiro (`/{id}/estoque`, `/{id}/perdas`) usam `Depends(get_current_user)` no decorador e
+chamam `_exigir_acesso(db, usuario, paciente_id)` na primeira linha do corpo, que valida o
+vínculo. Siga exatamente esse padrão:
+
 ```python
-@router.get("/{paciente_id}/vencidos", dependencies=[Depends(_pode_ver_paciente)])
-def vencidos_da_casa(paciente_id: int, db: Session = Depends(get_db)):
+@router.get("/{paciente_id}/vencidos", dependencies=[Depends(get_current_user)])
+def vencidos_da_casa(paciente_id: int, db: Session = Depends(get_db),
+                     usuario: Usuario = Depends(get_current_user)):
     """Lotes vencidos que ainda constam no estoque da Casa do paciente."""
+    _exigir_acesso(db, usuario, paciente_id)
     casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
     hoje = date.today()
     return {
@@ -1027,10 +1037,11 @@ def vencidos_da_casa(paciente_id: int, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/{paciente_id}/vencidos/retirar", dependencies=[Depends(_pode_ver_paciente)])
+@router.post("/{paciente_id}/vencidos/retirar", dependencies=[Depends(get_current_user)])
 def retirar_vencidos(paciente_id: int, dados: QuarentenaCasaIn, db: Session = Depends(get_db),
                      usuario: Usuario = Depends(get_current_user)):
     """Enfermeiro confirma a retirada física: move os vencidos da Casa para a quarentena."""
+    _exigir_acesso(db, usuario, paciente_id)
     casa = estoque_service.local_satelite_do_paciente(db, paciente_id)
     try:
         for item in dados.itens:
@@ -1058,7 +1069,7 @@ class QuarentenaCasaIn(BaseModel):
     itens: list[ItemQuarentenaCasaIn]
 ```
 
-Confirme o nome exato da dependência de RBAC por paciente usada nas rotas vizinhas (`grep -n "_pode_ver_paciente\|_pode_editar" backend/routers/pacientes.py`) e use a mesma — o enfermeiro precisa conseguir chamar, então não pode ser a dependência restrita a administrador.
+`QuarentenaCasaIn` precisa ser importado no bloco de imports de `schemas.paciente` no topo do router.
 
 - [ ] **Step 8: Rodar e confirmar que passam**
 
