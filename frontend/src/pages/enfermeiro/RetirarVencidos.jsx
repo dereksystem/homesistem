@@ -40,10 +40,14 @@ export default function RetirarVencidos() {
   }
 
   function mudarQuantidade(item, valor) {
-    // Nunca deixa passar do saldo da casa — o backend recusa, mas avisar antes é melhor.
-    const q = Math.min(Number(valor) || 0, item.quantidade);
+    // Nunca deixa passar do saldo da casa nem cair abaixo de zero (ex.: "-5" digitado).
+    const q = Math.max(0, Math.min(Number(valor) || 0, item.quantidade));
     setMarcados((atual) => ({ ...atual, [item.loteId]: q }));
   }
+
+  // Quantos itens marcados realmente têm quantidade > 0 — é isso que vai na requisição,
+  // então é isso (e não a mera existência de chaves em `marcados`) que deve controlar o botão.
+  const selecionaveis = Object.values(marcados).filter((q) => q > 0).length;
 
   async function confirmar() {
     const selecionados = Object.entries(marcados)
@@ -116,7 +120,7 @@ export default function RetirarVencidos() {
             })}
           </ul>
 
-          <Btn onClick={confirmar} disabled={salvando || !Object.keys(marcados).length}>
+          <Btn onClick={confirmar} disabled={salvando || !selecionaveis}>
             {salvando ? "Confirmando..." : "Confirmar retirada"}
           </Btn>
         </>
