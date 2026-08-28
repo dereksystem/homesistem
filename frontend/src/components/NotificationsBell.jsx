@@ -46,6 +46,10 @@ export default function NotificationsBell() {
               Notificações
               {aoVivo === "ao-vivo" && <span className="h-1.5 w-1.5 animate-livedot rounded-full bg-ok" />}
               {aoVivo === "reconectando" && <span className="h-1.5 w-1.5 animate-livedot rounded-full bg-warn" />}
+              {/* Sem este aviso, backend fora do ar = tela calma — a falha silenciosa do design. */}
+              {aoVivo === "offline" && (
+                <span className="text-[10.5px] font-bold text-danger">sem conexão</span>
+              )}
             </span>
             <span className="text-[11px] text-faint">{alertas.length} não lida(s)</span>
           </div>

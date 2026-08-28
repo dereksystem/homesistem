@@ -9,6 +9,10 @@ const AlertsContext = createContext({ alertas: [], aoVivo: "offline", marcarLido
 
 const podeVerAlertas = (perfil) => perfil === "ADMINISTRADOR" || perfil === "FARMACEUTICO";
 
+// Teto do backoff. Chegar nele significa que já se tentou 1s, 2s, 4s, 8s e 16s
+// sem sucesso: não é mais oscilação de rede, é o backend fora do ar.
+const TETO_RECONEXAO_MS = 30000;
+
 export function AlertsProvider({ children }) {
   const { usuario } = useAuth();
   const [alertas, setAlertas] = useState([]);
@@ -43,9 +47,14 @@ export function AlertsProvider({ children }) {
     const agendarReconexao = () => {
       if (!montado) return;
       // 1s, 2s, 4s... até 30s, com jitter para não sincronizar vários clientes.
-      const espera = Math.min(1000 * 2 ** tentativa, 30000) * (0.5 + Math.random() / 2);
+      const base = Math.min(1000 * 2 ** tentativa, TETO_RECONEXAO_MS);
+      const espera = base * (0.5 + Math.random() / 2);
       tentativa += 1;
-      setAoVivo("reconectando");
+      // Enquanto o backoff cresce, é queda passageira (âmbar). No teto, escala para
+      // "offline": sem isso o âmbar ficaria eterno e um backend morto passaria por
+      // instabilidade momentânea. Continua tentando — offline é o que se mostra,
+      // não desistência.
+      setAoVivo(base >= TETO_RECONEXAO_MS ? "offline" : "reconectando");
       timerReconexao = setTimeout(conectar, espera);
     };
 
@@ -85,6 +94,9 @@ export function AlertsProvider({ children }) {
       };
     };
 
+    // Abrindo a conexão: ainda não é "offline" (que agora significa "desistimos de
+    // achar que é passageiro"), senão toda carga de página piscaria o aviso de fora do ar.
+    setAoVivo("reconectando");
     buscar();
     conectar();
     // Rede de segurança: mesmo com o socket aparentemente saudável, reconcilia.

@@ -149,6 +149,13 @@ export default function Dashboard() {
                 <span className="h-1.5 w-1.5 animate-livedot rounded-full bg-warn" /> reconectando
               </span>
             )}
+            {/* Backend fora do ar precisa aparecer: alerta que não chega é o defeito
+                que esta entrega existe para corrigir. */}
+            {aoVivo === "offline" && (
+              <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-danger">
+                <span className="h-1.5 w-1.5 rounded-full bg-danger" /> sem conexão
+              </span>
+            )}
           </div>
           {alertas.length === 0 ? (
             <p className="px-[15px] py-4 text-[12.5px] text-dim">Nenhum alerta pendente. 🎉</p>

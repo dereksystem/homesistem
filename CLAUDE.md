@@ -91,7 +91,7 @@ homecare/
 
 Roadmap das Fases 1–5 concluído (auth/RBAC, CRUDs, estoque/FEFO, NF-e, requisições com
 recebimento em trânsito, dashboard/kanban, WebSocket, relatórios, log de auditoria, pedido
-de compra). **~123 endpoints REST + WebSocket · 81 testes.**
+de compra). **~123 endpoints REST + WebSocket · 88 testes.**
 
 - **Cadastro de Paciente** reformulado em 6 abas: Principal (dados + endereço), Enfermeiro
   (vínculos + Escala/plantão por regime 12x36/24x48/24x72/24x24 com substituição/exclusão/

@@ -53,7 +53,7 @@ partir do `schema.sql`, roda os fluxos críticos (auth/RBAC + login por id, FEFO
 separação/envio/recebimento em trânsito, falta/recusa/estorno, baixa + histórico,
 NF-e, pedido de compra, dashboard, receitas/estoque mínimo, relatórios, grupos de
 acesso, log de auditoria, autoatendimento, **escala/plantão, prescrição/solicitar e perdas**)
-e descarta o banco ao final. **64 testes.**
+e descarta o banco ao final. **88 testes.**
 
 ## Acesso do Enfermeiro (Fase A)
 

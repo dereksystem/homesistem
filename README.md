@@ -5,7 +5,7 @@ farmácia central com os estoques nas casas dos pacientes. Conecta o **enfermeir
 (app mobile/PWA) com a **equipe da farmácia** (painel administrativo desktop) em tempo real.
 
 > Status: backend + frontend completos, rodando contra PostgreSQL.
-> **~123 endpoints REST + WebSocket · 81 testes automatizados.**
+> **~123 endpoints REST + WebSocket · 88 testes automatizados.**
 > Módulo de **Cadastro de Estoque/Produto** completo (Fases 1–4) e **Kit periódico** do paciente
 > (gera requisição agendada — agendador interno no backend, sem cron externo). A **Casa** do paciente
 > é criada automaticamente. Interface **responsiva** (admin acessível em qualquer dispositivo) com
@@ -192,7 +192,7 @@ recomendada (funciona em Android e iOS): **mkcert**.
 ```bash
 cd backend
 pip install -r requirements-dev.txt
-pytest          # 81 testes
+pytest          # 88 testes
 ```
 A suíte cria um banco isolado `homecare_test` a partir do `schema.sql` e o descarta ao final.
 O CI (`.github/workflows/ci.yml`) roda os testes com um PostgreSQL em container.
