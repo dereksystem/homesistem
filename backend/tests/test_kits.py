@@ -76,6 +76,61 @@ def test_requisicao_do_kit_grava_cobertura(client, admin, criar):
     s.close()
 
 
+def test_kit_separacao_com_lote_curto_gera_alerta_e_despacha(client, admin, criar):
+    """Kit de 30 dias, só lote de 10 dias: separa mesmo assim e alerta ENVIO_VALIDADE_CURTA.
+
+    Cobre ponta a ponta o que test_requisicao_do_kit_grava_cobertura não cobre: que
+    `separar` de fato lê `reqCoberturaDias`, monta `validade_minima` e reage ao
+    `validade_curta` de `saida_fefo` — e que o item é despachado mesmo sem cobertura
+    (nunca recusar havendo estoque válido).
+    """
+    paciente, _casa = criar.paciente_com_casa("Paciente Validade Curta")
+    produto = criar.produto(nome="Insulina Validade Curta")
+    validade_curta = (date.today() + timedelta(days=10)).isoformat()  # < intervalo do kit (30)
+    lote = criar.lote(produto, "LC1", validade_curta)
+    criar.entrada(lote, 30)
+
+    kit = client.post("/api/v1/kits", headers=admin, json={
+        "paciente_id": paciente, "nome": "Kit mensal curto", "intervalo_dias": 30,
+        "itens": [{"produto_id": produto, "quantidade": 30}],
+    }).json()["kitId"]
+    req_id = client.post(f"/api/v1/kits/{kit}/gerar", headers=admin).json()["reqId"]
+
+    sep = client.post(f"/api/v1/requisicoes/{req_id}/separar", headers=admin).json()
+
+    # Enviou mesmo assim: só havia lote de validade curta, e recusar seria pior.
+    assert float(sep["itens"][0]["rqiQtdeEnviada"]) == 30
+
+    alertas = client.get("/api/v1/alertas", headers=admin).json()
+    assert any(
+        a["aleTipo"] == "ENVIO_VALIDADE_CURTA" and a["aleRequisicaoId"] == req_id
+        for a in alertas
+    )
+
+
+def test_kit_separacao_com_lote_longo_nao_gera_alerta(client, admin, criar):
+    """Kit de 30 dias com lote de 60 dias: cobre o período e não gera alerta de validade curta."""
+    paciente, _casa = criar.paciente_com_casa("Paciente Validade Longa")
+    produto = criar.produto(nome="Insulina Validade Longa")
+    validade_longa = (date.today() + timedelta(days=60)).isoformat()  # > intervalo do kit (30)
+    lote = criar.lote(produto, "LL1", validade_longa)
+    criar.entrada(lote, 30)
+
+    kit = client.post("/api/v1/kits", headers=admin, json={
+        "paciente_id": paciente, "nome": "Kit mensal longo", "intervalo_dias": 30,
+        "itens": [{"produto_id": produto, "quantidade": 30}],
+    }).json()["kitId"]
+    req_id = client.post(f"/api/v1/kits/{kit}/gerar", headers=admin).json()["reqId"]
+
+    client.post(f"/api/v1/requisicoes/{req_id}/separar", headers=admin)
+
+    alertas = client.get("/api/v1/alertas", headers=admin).json()
+    assert not any(
+        a["aleTipo"] == "ENVIO_VALIDADE_CURTA" and a["aleRequisicaoId"] == req_id
+        for a in alertas
+    )
+
+
 def test_kit_inativo_nao_processa(client, admin, criar):
     pac, _casa = criar.paciente_com_casa("Pac KitOff")
     p1 = criar.produto("Med KitOff")
