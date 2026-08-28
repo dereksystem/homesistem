@@ -161,11 +161,10 @@ CREATE TABLE "Local" (
     "locAtivo"     BOOLEAN          NOT NULL DEFAULT TRUE,
     CONSTRAINT "PK_Local"          PRIMARY KEY ("locId"),
     CONSTRAINT "FK_Local_Paciente" FOREIGN KEY ("locPacienteId") REFERENCES "Paciente"("pacId"),
-    CONSTRAINT "CK_Local_Tipo"     CHECK ("locTipo" IN ('CENTRAL','SATELITE')),
-    -- Coerência: SATELITE exige paciente; CENTRAL não tem paciente.
-    CONSTRAINT "CK_Local_PacienteCoerente" CHECK (
+    CONSTRAINT "CK_Local_Tipo"     CHECK ("locTipo" IN ('CENTRAL','SATELITE','BLOQUEIO')),
+    CONSTRAINT "CK_Local_PacienteId" CHECK (
         ("locTipo" = 'SATELITE' AND "locPacienteId" IS NOT NULL) OR
-        ("locTipo" = 'CENTRAL'  AND "locPacienteId" IS NULL)
+        ("locTipo" IN ('CENTRAL','BLOQUEIO') AND "locPacienteId" IS NULL)
     )
 );
 
@@ -383,7 +382,7 @@ CREATE TABLE "Movimentacao" (
     CONSTRAINT "FK_Movimentacao_Origem"  FOREIGN KEY ("movOrigemLocalId")  REFERENCES "Local"("locId"),
     CONSTRAINT "FK_Movimentacao_Destino" FOREIGN KEY ("movDestinoLocalId") REFERENCES "Local"("locId"),
     CONSTRAINT "FK_Movimentacao_Usuario" FOREIGN KEY ("movUsuarioId")      REFERENCES "Usuario"("usuId"),
-    CONSTRAINT "CK_Movimentacao_Tipo"    CHECK ("movTipo" IN ('ENTRADA','SAIDA','TRANSFERENCIA','BAIXA','AJUSTE','PERDA')),
+    CONSTRAINT "CK_Movimentacao_Tipo"    CHECK ("movTipo" IN ('ENTRADA','SAIDA','TRANSFERENCIA','BAIXA','AJUSTE','PERDA','BLOQUEIO')),
     CONSTRAINT "CK_Movimentacao_Qtde"    CHECK ("movQuantidade" > 0)
 );
 
@@ -474,6 +473,7 @@ CREATE TABLE "Requisicao" (
     "reqPacienteId"  INT              NOT NULL,
     "reqStatus"      VARCHAR(22)      NOT NULL DEFAULT 'PEDIDO',
     "reqNivelUrgencia" VARCHAR(12)    NOT NULL DEFAULT 'PADRAO',
+    "reqCoberturaDias" INT NULL,   -- dias que o envio precisa cobrir; NULL = sem exigência
     "reqUsuarioSolicitanteId" INT     NOT NULL,
     "reqDataSolicitacao" TIMESTAMP    NOT NULL DEFAULT now(),
     "reqDataEnvio"   TIMESTAMP        NULL,
@@ -555,6 +555,9 @@ VALUES ('Administrador', 'admin@homecare.local',
 -- Farmácia Central (Local raiz do estoque).
 INSERT INTO "Local" ("locNome", "locTipo", "locPacienteId")
 VALUES ('Farmácia Central', 'CENTRAL', NULL);
+
+INSERT INTO "Local" ("locNome", "locTipo", "locPacienteId")
+VALUES ('Quarentena', 'BLOQUEIO', NULL);
 
 -- Unidades de medida básicas.
 INSERT INTO "Unidade" ("uniSigla", "uniDescricao") VALUES

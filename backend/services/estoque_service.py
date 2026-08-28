@@ -264,6 +264,18 @@ def local_satelite_do_paciente(db: Session, paciente_id: int) -> Local:
     return casa
 
 
+def local_quarentena(db: Session) -> Local:
+    """Retorna o almoxarifado global de quarentena (lotes vencidos bloqueados)."""
+    local = (
+        db.query(Local)
+        .filter(Local.locTipo == "BLOQUEIO", Local.locAtivo == True)  # noqa: E712
+        .first()
+    )
+    if local is None:
+        raise EstoqueError("Local de quarentena não encontrado. Verifique o seed do schema.")
+    return local
+
+
 def garantir_casa_do_paciente(db: Session, paciente_id: int) -> Local:
     """Retorna a Casa (satélite) do paciente, criando-a se ainda não existir.
 

@@ -18,6 +18,7 @@ class Requisicao(Base):
     reqPacienteId = Column(Integer, ForeignKey("Paciente.pacId"), nullable=False)
     reqStatus = Column(String(22), nullable=False, default="PEDIDO")
     reqNivelUrgencia = Column(String(12), nullable=False, default="PADRAO")
+    reqCoberturaDias = Column(Integer, nullable=True)  # dias que o envio precisa cobrir
     reqUsuarioSolicitanteId = Column(Integer, ForeignKey("Usuario.usuId"), nullable=False)
     reqDataSolicitacao = Column(DateTime, server_default=func.now())
     reqDataEnvio = Column(DateTime, nullable=True)

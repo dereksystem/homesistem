@@ -88,3 +88,11 @@ def test_movimentacoes_do_produto_lista_e_filtra(client, admin, criar):
 
 def test_movimentacoes_produto_inexistente_404(client, admin):
     assert client.get("/api/v1/produtos/999999/movimentacoes", headers=admin).status_code == 404
+
+
+def test_local_de_quarentena_existe_no_seed(client, admin):
+    """O schema deve semear um único Local global de quarentena."""
+    locais = client.get("/api/v1/locais", headers=admin, params={"tipo": "BLOQUEIO"}).json()
+    assert len(locais) == 1
+    assert locais[0]["locNome"] == "Quarentena"
+    assert locais[0]["locPacienteId"] is None
