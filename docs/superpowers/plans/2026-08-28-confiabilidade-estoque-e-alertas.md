@@ -1263,17 +1263,29 @@ git commit -m "feat(estoque): varredura diaria de vencidos + corrige guarda do a
 
 **Files:**
 - Create: `frontend/src/pages/enfermeiro/RetirarVencidos.jsx`
-- Modify: `frontend/src/App.jsx` (rota)
-- Modify: `frontend/src/components/EnfermeiroLayout.jsx` (item no drawer)
-- Modify: `frontend/src/pageInfo.js` (texto do botão ⓘ)
+- Modify: `frontend/src/App.jsx` (import + rota dentro do grupo `EnfermeiroLayout`)
+- Modify: `frontend/src/components/EnfermeiroLayout.jsx` (arrays `MENU` e `TITULOS`)
+- Modify: `frontend/src/pageInfo.js` (namespace `ENFERMEIRO`)
 
 **Interfaces:**
-- Consumes: `GET /api/v1/estoque/vencidos?local_id=` e `POST /api/v1/estoque/quarentena` (Task 6)
-- Produces: rota `/enfermeiro/retirar-vencidos`
+- Consumes: `GET /api/v1/pacientes/{id}/vencidos` → `{casaId, itens:[{loteId, loteNumero, validade, produtoId, produtoNome, quantidade, diasVencido}]}` e `POST /api/v1/pacientes/{id}/vencidos/retirar` com `{itens:[{lote_id, quantidade}]}` (Task 6)
+- Produces: rota `/vencidos`
 
-- [ ] **Step 1: Ler a tela que serve de modelo**
+**Fatos do código já verificados — use-os, não adivinhe:**
 
-Abra `frontend/src/pages/enfermeiro/RegistrarPerda.jsx`. Ela já resolve o que esta tela precisa: contexto do paciente, chamada à API, estados de carregamento e erro, toast de sucesso e o padrão de cartões empilhados no mobile. Siga a mesma estrutura e os mesmos componentes de `components/ui.jsx`.
+| Item | Valor real |
+|---|---|
+| Rotas do enfermeiro | são de **raiz** (`/perdas`, `/estoque`), não sob `/enfermeiro/` |
+| `PageHeader` | `({ title, subtitle, children })` — em inglês |
+| `EmptyState` | `({ Icone, titulo, descricao, children })` — `Icone` maiúsculo |
+| Skeleton de lista | `SkeletonList({ rows })`; `Skeleton` só aceita `className` |
+| `pageInfo.js` | `{ titulo, resumo, topicos: [] }`, dentro do objeto `ENFERMEIRO` |
+| Contexto do paciente | `usePaciente()` de `../../patient/PatientContext.jsx` → `paciente.pacId` |
+| Toast | `useToast()` de `../../components/Toast.jsx` → `toast.success` / `toast.error` |
+
+- [ ] **Step 1: Ler a tela modelo**
+
+Abra `frontend/src/pages/enfermeiro/RegistrarPerda.jsx`. Ela já resolve tudo que esta tela precisa: contexto do paciente, chamada à API, carregamento, erro e toast. Siga a mesma estrutura e os mesmos componentes.
 
 - [ ] **Step 2: Criar `frontend/src/pages/enfermeiro/RetirarVencidos.jsx`**
 
@@ -1283,7 +1295,7 @@ import { PackageX } from "lucide-react";
 import api from "../../api/client.js";
 import { usePaciente } from "../../patient/PatientContext.jsx";
 import { useToast } from "../../components/Toast.jsx";
-import { Btn, EmptyState, PageHeader, Skeleton } from "../../components/ui.jsx";
+import { Btn, EmptyState, PageHeader, SkeletonList } from "../../components/ui.jsx";
 
 const fmt = (d) => (d ? new Date(d + "T00:00:00").toLocaleDateString("pt-BR") : "—");
 
@@ -1342,23 +1354,26 @@ export default function RetirarVencidos() {
     }
   }
 
-  if (carregando) return <Skeleton linhas={4} />;
+  if (carregando) return <SkeletonList rows={4} />;
 
   return (
     <div className="space-y-4">
-      <PageHeader titulo="Retirar vencidos" icone={PackageX} />
+      <PageHeader
+        title="Retirar vencidos"
+        subtitle="Separe fisicamente os itens antes de confirmar."
+      />
 
       {itens.length === 0 ? (
         <EmptyState
-          icone={PackageX}
+          Icone={PackageX}
           titulo="Nenhum medicamento vencido"
-          texto="Não há itens vencidos no estoque desta casa."
+          descricao="Não há itens vencidos no estoque desta casa."
         />
       ) : (
         <>
           <p className="text-sm text-dim">
-            Separe fisicamente os itens abaixo antes de confirmar. Ao confirmar, eles saem do
-            estoque da casa e vão para a quarentena da farmácia.
+            Ao confirmar, os itens marcados saem do estoque da casa e vão para a quarentena
+            da farmácia, com registro de quem retirou e quando.
           </p>
 
           <ul className="space-y-2">
@@ -1403,37 +1418,49 @@ export default function RetirarVencidos() {
 }
 ```
 
-Confira as props reais de `PageHeader`, `EmptyState`, `Skeleton` e `Btn` em
-`frontend/src/components/ui.jsx` e ajuste os nomes se divergirem — o kit foi escrito antes deste
-plano e é a fonte da verdade.
-
 - [ ] **Step 3: Registrar a rota em `frontend/src/App.jsx`**
 
-Importar a tela junto das demais do enfermeiro e acrescentar a rota dentro do grupo do `EnfermeiroLayout`, seguindo exatamente o padrão das rotas vizinhas:
+Import junto dos outros do enfermeiro (perto da linha 19):
 
 ```jsx
 import RetirarVencidos from "./pages/enfermeiro/RetirarVencidos.jsx";
 ```
 
+Rota dentro do grupo `EnfermeiroLayout`, logo após a linha de `/perdas`:
+
 ```jsx
-<Route path="retirar-vencidos" element={<RetirarVencidos />} />
+            <Route path="/vencidos" element={<RetirarVencidos />} />
 ```
 
-- [ ] **Step 4: Acrescentar o item no drawer**
+- [ ] **Step 4: Acrescentar ao menu e ao título em `frontend/src/components/EnfermeiroLayout.jsx`**
 
-Em `frontend/src/components/EnfermeiroLayout.jsx`, acrescentar a entrada no menu junto de "Registrar perda", com o ícone `PackageX` do `lucide-react` e o rótulo "Retirar vencidos".
+No array `MENU`, logo após a entrada de "Registrar perda":
+
+```jsx
+  { to: "/vencidos", rotulo: "Retirar vencidos", Icone: PackageX },
+```
+
+No objeto `TITULOS`:
+
+```jsx
+  "/vencidos": "Retirar vencidos",
+```
+
+Acrescente `PackageX` ao import de `lucide-react` no topo do arquivo.
 
 - [ ] **Step 5: Acrescentar a descrição em `frontend/src/pageInfo.js`**
 
-Convenção do `CLAUDE.md`: toda tela nova entra aqui, senão o botão ⓘ fica sem texto.
+Dentro do objeto `ENFERMEIRO` (não o `ADMIN`), seguindo o formato dos vizinhos:
 
 ```js
-  "/enfermeiro/retirar-vencidos": {
+  "/vencidos": {
     titulo: "Retirar vencidos",
-    texto:
-      "Lista os medicamentos vencidos que ainda constam no estoque desta casa. " +
-      "Separe fisicamente os itens, marque-os aqui e confirme: o saldo sai da casa " +
-      "e vai para a quarentena da farmácia, com registro de quem retirou e quando.",
+    resumo: "Lista os medicamentos vencidos que ainda constam no estoque desta casa.",
+    topicos: [
+      "Separe fisicamente os itens antes de marcar e confirmar.",
+      "Ao confirmar, o saldo sai da casa e vai para a quarentena da farmácia.",
+      "Fica registrado quem retirou, quando, de qual lote e a quantidade.",
+    ],
   },
 ```
 
