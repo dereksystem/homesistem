@@ -1,12 +1,9 @@
 import { useEffect, useState } from "react";
+import { estiloAlerta, rotuloAlerta } from "../../alerts/tipos.js";
 import { AlertTriangle } from "lucide-react";
 import api from "../../api/client.js";
 
 // Cores do ícone/título por tipo de alerta.
-function corAlerta(tipo) {
-  if (tipo === "EMERGENCIA") return { cor: "var(--danger)", bg: "var(--danger-bg)" };
-  return { cor: "var(--warn)", bg: "var(--warn-bg)" };
-}
 
 export default function Alertas() {
   const [alertas, setAlertas] = useState(null);
@@ -46,7 +43,7 @@ export default function Alertas() {
       ) : (
         <div className="space-y-3">
           {lista.map((a) => {
-            const c = corAlerta(a.aleTipo);
+            const c = estiloAlerta(a.aleTipo);
             return (
               <div key={a.aleId} className="rounded-[18px] bg-panel p-3.5"
                    style={{ boxShadow: "0 10px 24px -12px rgba(0,0,0,.4)" }}>
@@ -56,7 +53,7 @@ export default function Alertas() {
                     <AlertTriangle size={16} strokeWidth={1.9} />
                   </span>
                   <div className="flex-1">
-                    <div className="text-[11px] font-extrabold tracking-[0.04em]" style={{ color: c.cor }}>{a.aleTipo}</div>
+                    <div className="text-[11px] font-extrabold tracking-[0.04em]" style={{ color: c.cor }}>{rotuloAlerta(a.aleTipo)}</div>
                     <div className="text-[10.5px] text-faint">HomeCare</div>
                   </div>
                 </div>
