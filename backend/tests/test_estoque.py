@@ -603,3 +603,60 @@ def test_quarentena_relata_procedencia(client, admin, criar):
     procedencia = {p["localNome"]: p["quantidade"] for p in item["procedencia"]}
     assert procedencia == {"Farmácia Central": 30.0, "Casa Paciente Procedencia": 20.0}, procedencia
     assert all(p["localId"] for p in item["procedencia"])
+
+
+def test_varredura_agrupa_lotes_num_alerta_so(client, admin, criar):
+    """Vários lotes vencidos na central geram UM alerta, não um por lote.
+
+    Um alerta por lote transformaria o painel da Coordenação numa parede de
+    avisos quase idênticos, e o farmacêutico pararia de ler.
+    """
+    from datetime import date, timedelta
+
+    from core.database import SessionLocal
+    from models.alerta import Alerta
+    from services import vencidos_service
+
+    for i, nome in enumerate(("Losartana 50mg", "Paracetamol 750mg", "Amoxicilina 500mg",
+                              "Captopril 25mg", "Enalapril 10mg")):
+        prod = criar.produto(nome=nome)
+        lot = criar.lote(prod, f"LV-{i}", str(date.today() - timedelta(days=10 + i)))
+        criar.entrada(lot, 50, local_id=1)
+
+    s = SessionLocal()
+    resumo = vencidos_service.varrer_vencidos(s, usuario_id=1)
+    s.commit()
+
+    assert resumo["bloqueados"] == 5, "os cinco lotes deveriam ir para a quarentena"
+
+    alertas = s.query(Alerta).filter(Alerta.aleTipo == "LOTE_VENCIDO_BLOQUEADO").all()
+    assert len(alertas) == 1, f"esperado 1 alerta agrupado, vieram {len(alertas)}"
+
+    msg = alertas[0].aleMensagem
+    assert msg.startswith("5 lotes vencidos"), msg
+    assert "e mais 2" in msg, "deveria resumir o excedente em vez de listar tudo"
+    assert len(msg) <= 500, "aleMensagem é VARCHAR(500)"
+    s.close()
+
+
+def test_alerta_de_bloqueio_usa_data_brasileira(client, admin, criar):
+    """Com um lote só a mensagem traz a validade — e não pode sair em ISO."""
+    from datetime import date, timedelta
+
+    from core.database import SessionLocal
+    from models.alerta import Alerta
+    from services import vencidos_service
+
+    vencimento = date.today() - timedelta(days=7)
+    prod = criar.produto(nome="Insulina NPH 100UI")
+    lot = criar.lote(prod, "L-INS", str(vencimento))
+    criar.entrada(lot, 10, local_id=1)
+
+    s = SessionLocal()
+    vencidos_service.varrer_vencidos(s, usuario_id=1)
+    s.commit()
+
+    msg = s.query(Alerta).filter(Alerta.aleTipo == "LOTE_VENCIDO_BLOQUEADO").one().aleMensagem
+    assert vencimento.strftime("%d/%m/%Y") in msg, msg
+    assert vencimento.isoformat() not in msg, f"data ISO vazou para o usuário: {msg}"
+    s.close()

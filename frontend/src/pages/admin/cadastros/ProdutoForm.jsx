@@ -6,6 +6,7 @@ import { useToast } from "../../../components/Toast.jsx";
 import ProdutoEstoque from "./ProdutoEstoque.jsx";
 import ProdutoPerdas from "./ProdutoPerdas.jsx";
 import ProdutoMovimentacao from "./ProdutoMovimentacao.jsx";
+import { useParamEstado } from "../../../hooks/useParamEstado.js";
 
 const ABAS = [
   { id: "principal", rotulo: "Principal" },
@@ -25,7 +26,8 @@ const numOrNull = (v) => (v === "" || v === null || v === undefined ? null : Num
 
 export default function ProdutoForm({ proId, onVoltar }) {
   const [id, setId] = useState(proId);
-  const [aba, setAba] = useState("principal");
+  // A aba fica na URL: dá para mandar o link já aberto na aba certa.
+  const [aba, setAba] = useParamEstado("aba", "principal");
   const [form, setForm] = useState(VAZIO);
   const [principioIds, setPrincipioIds] = useState([]);
   const [ap, setAp] = useState({ unidades: [], formas: [], fabricantes: [], grupos: [], subgrupos: [], principios: [] });
@@ -178,7 +180,7 @@ export default function ProdutoForm({ proId, onVoltar }) {
               {principioIds.map((pid) => (
                 <span key={pid} className="flex items-center gap-1 rounded-[6px] bg-mint px-2 py-1 text-[11.5px] font-semibold text-accent">
                   {priPorId[pid] || `#${pid}`}
-                  <button type="button" onClick={() => setPrincipioIds((a) => a.filter((x) => x !== pid))} className="text-accent/70 hover:text-danger"><X size={12} /></button>
+                  <button type="button" onClick={() => setPrincipioIds((a) => a.filter((x) => x !== pid))} aria-label="Remover princípio ativo" className="text-accent/70 hover:text-danger"><X size={12} /></button>
                 </span>
               ))}
             </div>

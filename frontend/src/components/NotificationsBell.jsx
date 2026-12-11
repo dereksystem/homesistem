@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Bell, Check } from "lucide-react";
 import { useAlerts } from "../alerts/AlertsContext.jsx";
+import { estiloAlerta, rotuloAlerta } from "../alerts/tipos.js";
 
 // Sino de notificações da Coordenação. Os alertas vêm do AlertsContext
 // (uma única conexão WebSocket compartilhada com o Dashboard).
@@ -19,16 +20,13 @@ export default function NotificationsBell() {
     return () => document.removeEventListener("mousedown", fora);
   }, [aberto]);
 
-  const cor = (tipo) =>
-    tipo === "EMERGENCIA"
-      ? { cor: "var(--danger)", bg: "var(--danger-bg)" }
-      : { cor: "var(--warn)", bg: "var(--warn-bg)" };
 
   return (
     <div className="relative" ref={ref}>
       <button
         onClick={() => setAberto((v) => !v)}
         title="Notificações"
+        aria-label="Notificações"
         className="relative grid h-[30px] w-[30px] place-items-center rounded-[7px] text-dim transition hover:bg-panel3 hover:text-text"
       >
         <Bell size={18} strokeWidth={1.8} />
@@ -59,7 +57,7 @@ export default function NotificationsBell() {
               <p className="px-3.5 py-6 text-center text-[12.5px] text-dim">Nenhum alerta pendente.</p>
             ) : (
               alertas.map((a) => {
-                const c = cor(a.aleTipo);
+                const c = estiloAlerta(a.aleTipo);
                 return (
                   <div key={a.aleId} className="flex gap-2.5 border-b border-hair px-3.5 py-2.5 last:border-b-0">
                     <span className="grid h-[26px] w-[26px] flex-none place-items-center rounded-lg" style={{ color: c.cor, background: c.bg }}>
@@ -67,11 +65,12 @@ export default function NotificationsBell() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <span className="rounded px-1.5 py-0.5 text-[9.5px] font-bold tracking-[0.05em]" style={{ color: c.cor, background: c.bg }}>
-                        {a.aleTipo}
+                        {rotuloAlerta(a.aleTipo)}
                       </span>
                       <p className="mt-1 text-[12px] leading-[1.4] text-text">{a.aleMensagem}</p>
                     </div>
-                    <button onClick={() => marcarLido(a.aleId)} title="Marcar como lido" className="self-start text-faint transition hover:text-ok">
+                    <button onClick={() => marcarLido(a.aleId)} title="Marcar como lido" aria-label="Marcar alerta como lido"
+                            className="self-start rounded text-faint transition hover:text-ok focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                       <Check size={15} strokeWidth={2} />
                     </button>
                   </div>

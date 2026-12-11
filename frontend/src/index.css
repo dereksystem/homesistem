@@ -5,6 +5,17 @@
 /* ===== Design tokens — HomeCare (Novo_estilo) =====
    Fonte da verdade das cores. O tema é trocado via [data-theme] no <html>;
    o Tailwind referencia estas variáveis (ver tailwind.config.js). */
+/* Informa ao navegador qual é o esquema de cores em vigor. Sem isto, no tema
+   escuro as barras de rolagem e os controles nativos (select, date, checkbox)
+   continuam sendo desenhados em claro, destoando do resto da tela. */
+:root,
+[data-theme="claro"] {
+  color-scheme: light;
+}
+[data-theme="escuro"] {
+  color-scheme: dark;
+}
+
 :root,
 [data-theme="claro"] {
   --bg: #eceff2;
@@ -129,5 +140,23 @@ body {
   }
   .label {
     @apply mb-1 block text-sm font-medium text-slate-600;
+  }
+}
+
+/* ===== Movimento reduzido =====
+   Respeita quem configurou "reduzir movimento" no sistema operacional. A
+   animação mais incômoda aqui é a `livedot`, que pulsa infinitamente no
+   indicador "ao vivo" e fica sempre visível no cabeçalho — exatamente o tipo
+   de movimento persistente que desencadeia desconforto vestibular.
+   As transições viram quase instantâneas em vez de zero, para que o estado
+   final ainda seja aplicado por quem depende de transitionend. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { estiloAlerta, rotuloAlerta } from "../../alerts/tipos.js";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle, Bell, Boxes, Home, Truck, Users,
@@ -32,10 +33,6 @@ function chipStatus(req) {
 }
 
 // Cores do ícone/badge de cada tipo de alerta.
-function corAlerta(tipo) {
-  if (tipo === "EMERGENCIA") return { cor: "var(--danger)", bg: "var(--danger-bg)" };
-  return { cor: "var(--warn)", bg: "var(--warn-bg)" };
-}
 
 export default function Dashboard() {
   const [resumo, setResumo] = useState(null);
@@ -161,7 +158,7 @@ export default function Dashboard() {
             <p className="px-[15px] py-4 text-[12.5px] text-dim">Nenhum alerta pendente. 🎉</p>
           ) : (
             alertas.map((a) => {
-              const c = corAlerta(a.aleTipo);
+              const c = estiloAlerta(a.aleTipo);
               return (
                 <div key={a.aleId} className="flex gap-2.5 border-b border-hair px-[15px] py-3 last:border-b-0">
                   <span
@@ -175,7 +172,7 @@ export default function Dashboard() {
                       className="rounded px-1.5 py-0.5 text-[9.5px] font-bold tracking-[0.05em]"
                       style={{ color: c.cor, background: c.bg }}
                     >
-                      {a.aleTipo}
+                      {rotuloAlerta(a.aleTipo)}
                     </span>
                     <p className="mt-[5px] text-xs leading-[1.4] text-text">{a.aleMensagem}</p>
                     <button
