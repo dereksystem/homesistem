@@ -29,6 +29,7 @@ export default function NotificationsBell() {
       <button
         onClick={() => setAberto((v) => !v)}
         title="Notificações"
+        aria-label="Notificações"
         className="relative grid h-[30px] w-[30px] place-items-center rounded-[7px] text-dim transition hover:bg-panel3 hover:text-text"
       >
         <Bell size={18} strokeWidth={1.8} />
@@ -71,7 +72,8 @@ export default function NotificationsBell() {
                       </span>
                       <p className="mt-1 text-[12px] leading-[1.4] text-text">{a.aleMensagem}</p>
                     </div>
-                    <button onClick={() => marcarLido(a.aleId)} title="Marcar como lido" className="self-start text-faint transition hover:text-ok">
+                    <button onClick={() => marcarLido(a.aleId)} title="Marcar como lido" aria-label="Marcar alerta como lido"
+                            className="self-start rounded text-faint transition hover:text-ok focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                       <Check size={15} strokeWidth={2} />
                     </button>
                   </div>

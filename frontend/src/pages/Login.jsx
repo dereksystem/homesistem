@@ -33,7 +33,7 @@ export default function Login() {
   }
 
   const campo =
-    "h-11 w-full rounded-lg border border-border bg-panel pl-10 pr-3 text-[13px] text-text outline-none placeholder:text-faint focus:border-accent";
+    "h-11 w-full rounded-lg border border-border bg-panel pl-10 pr-3 text-[13px] text-text outline-none placeholder:text-faint focus:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
   return (
     <div className="relative flex h-full items-center justify-center overflow-hidden p-6"
@@ -70,7 +70,7 @@ export default function Login() {
           <button type="button" onClick={() => setMostrarSenha((v) => !v)}
                   aria-label={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
                   title={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
-                  className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-faint transition hover:bg-panel3 hover:text-text">
+                  className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-faint transition hover:bg-panel3 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
             {mostrarSenha ? <EyeOff size={17} /> : <Eye size={17} />}
           </button>
         </div>
@@ -81,7 +81,7 @@ export default function Login() {
         </label>
 
         <button type="submit" disabled={enviando}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent text-[14px] font-bold text-white transition hover:brightness-105 disabled:opacity-60">
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent text-[14px] font-bold text-white transition hover:brightness-105 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-panel">
           {enviando ? (<><Loader2 size={18} className="animate-spin" /> Entrando…</>) : "Entrar"}
         </button>
       </form>

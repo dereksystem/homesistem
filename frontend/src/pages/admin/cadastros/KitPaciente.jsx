@@ -167,7 +167,7 @@ export default function KitPaciente({ pacId }) {
                 <span className="font-semibold text-text">{prodPorId[i.produto_id] || `Produto ${i.produto_id}`}</span>
                 <span className="flex items-center gap-3">
                   <span className="num text-dim">{i.quantidade}</span>
-                  <button onClick={() => removeItem(i.produto_id)} className="text-faint hover:text-danger"><X size={14} /></button>
+                  <button onClick={() => removeItem(i.produto_id)} aria-label="Remover item do kit" className="text-faint hover:text-danger"><X size={14} /></button>
                 </span>
               </div>
             ))}

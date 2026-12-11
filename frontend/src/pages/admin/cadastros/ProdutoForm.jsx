@@ -178,7 +178,7 @@ export default function ProdutoForm({ proId, onVoltar }) {
               {principioIds.map((pid) => (
                 <span key={pid} className="flex items-center gap-1 rounded-[6px] bg-mint px-2 py-1 text-[11.5px] font-semibold text-accent">
                   {priPorId[pid] || `#${pid}`}
-                  <button type="button" onClick={() => setPrincipioIds((a) => a.filter((x) => x !== pid))} className="text-accent/70 hover:text-danger"><X size={12} /></button>
+                  <button type="button" onClick={() => setPrincipioIds((a) => a.filter((x) => x !== pid))} aria-label="Remover princípio ativo" className="text-accent/70 hover:text-danger"><X size={12} /></button>
                 </span>
               ))}
             </div>

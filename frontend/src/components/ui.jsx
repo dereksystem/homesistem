@@ -3,6 +3,15 @@
  * compatível com tema claro/escuro. Use nas telas do painel administrativo.
  */
 
+/* Anel de foco para navegação por teclado.
+   Usa focus-visible (não focus) para não aparecer no clique de mouse — é o que
+   permite manter o visual limpo sem deixar quem usa Tab sem referência na tela.
+   FOCO_BOTAO tem offset porque botões ficam sobre painéis; FOCO_CAMPO não tem,
+   já que o próprio campo tem borda. */
+const FOCO_BOTAO =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg";
+const FOCO_CAMPO = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
 // Cabeçalho de tela: título grande + subtítulo + ações à direita.
 export function PageHeader({ title, subtitle, children }) {
   return (
@@ -19,7 +28,7 @@ export function PageHeader({ title, subtitle, children }) {
 // Botão. variant: "primary" (accent) | "ghost" (contornado).
 export function Btn({ variant = "primary", className = "", ...props }) {
   const base =
-    "inline-flex h-[30px] items-center justify-center gap-1.5 rounded-[7px] px-3 text-xs font-semibold transition disabled:opacity-50 disabled:pointer-events-none font-sans";
+    `inline-flex h-[30px] items-center justify-center gap-1.5 rounded-[7px] px-3 text-xs font-semibold transition disabled:opacity-50 disabled:pointer-events-none font-sans ${FOCO_BOTAO}`;
   const estilos = {
     primary: "bg-accent text-white hover:brightness-105",
     ghost: "border border-border bg-panel2 text-text hover:bg-panel3",
@@ -41,7 +50,7 @@ export function Card({ className = "", children }) {
 export function Input({ className = "", ...props }) {
   return (
     <input
-      className={`h-[34px] w-full rounded-lg border border-border bg-panel px-3 text-[12.5px] text-text outline-none placeholder:text-faint focus:border-accent ${className}`}
+      className={`h-[34px] w-full rounded-lg border border-border bg-panel px-3 text-[12.5px] text-text outline-none placeholder:text-faint focus:border-accent ${FOCO_CAMPO} ${className}`}
       {...props}
     />
   );
@@ -51,7 +60,7 @@ export function Input({ className = "", ...props }) {
 export function Select({ className = "", children, ...props }) {
   return (
     <select
-      className={`h-[34px] w-full rounded-lg border border-border bg-panel px-2.5 text-[12.5px] text-text outline-none focus:border-accent ${className}`}
+      className={`h-[34px] w-full rounded-lg border border-border bg-panel px-2.5 text-[12.5px] text-text outline-none focus:border-accent ${FOCO_CAMPO} ${className}`}
       {...props}
     >
       {children}
@@ -71,7 +80,7 @@ export function SearchInput({ className = "", ...props }) {
         <circle cx="11" cy="11" r="6" /><path d="M20 20l-3.5-3.5" />
       </svg>
       <input
-        className="h-8 w-full rounded-lg border border-border bg-panel pl-8 pr-3 text-[12.5px] text-text outline-none placeholder:text-faint focus:border-accent"
+        className={`h-8 w-full rounded-lg border border-border bg-panel pl-8 pr-3 text-[12.5px] text-text outline-none placeholder:text-faint focus:border-accent ${FOCO_CAMPO}`}
         {...props}
       />
     </div>
@@ -107,7 +116,7 @@ export function TableEmpty({ children = "Nenhum registro." }) {
 export function IconBtn({ title, onClick, danger = false, children }) {
   return (
     <button type="button" onClick={onClick} title={title} aria-label={title}
-            className={`grid h-7 w-7 place-items-center rounded-md border border-border bg-panel transition hover:bg-panel3 ${
+            className={`grid h-7 w-7 place-items-center rounded-md border border-border bg-panel transition hover:bg-panel3 ${FOCO_BOTAO} ${
               danger ? "text-faint hover:text-danger" : "text-dim hover:text-text"}`}>
       {children}
     </button>

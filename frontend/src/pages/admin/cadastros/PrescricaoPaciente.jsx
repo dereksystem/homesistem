@@ -197,7 +197,7 @@ export default function PrescricaoPaciente({ pacId }) {
                       <span className="font-semibold text-text">{prodPorId[i.produtoId] || `Produto ${i.produtoId}`}</span>
                       <span className="text-dim">{" · "}{[i.dose && `${i.dose} ${uniPorId[i.unidadeId] || ""}`.trim(), i.modoAdm, i.frequencia].filter(Boolean).join(" · ")}</span>
                     </div>
-                    <button onClick={() => setItens((arr) => arr.filter((_, j) => j !== idx))} className="grid h-7 w-7 place-items-center rounded-lg text-faint transition hover:bg-panel3 hover:text-danger"><Trash2 size={15} strokeWidth={1.8} /></button>
+                    <button onClick={() => setItens((arr) => arr.filter((_, j) => j !== idx))} aria-label="Remover medicamento da prescrição" className="grid h-7 w-7 place-items-center rounded-lg text-faint transition hover:bg-panel3 hover:text-danger"><Trash2 size={15} strokeWidth={1.8} /></button>
                   </div>
                 ))}
               </div>
@@ -316,7 +316,7 @@ export default function PrescricaoPaciente({ pacId }) {
           <div className="relative w-full max-w-lg overflow-hidden rounded-[14px] border border-border bg-panel shadow-win">
             <div className="flex items-center justify-between border-b border-hair px-4 py-3">
               <span className="flex items-center gap-2 text-[14px] font-extrabold text-text"><Archive size={16} /> Prescrições arquivadas</span>
-              <button onClick={() => setVerArquivadas(false)} className="grid h-7 w-7 place-items-center rounded-lg text-dim hover:bg-panel3"><X size={16} /></button>
+              <button onClick={() => setVerArquivadas(false)} aria-label="Fechar prescrições arquivadas" className="grid h-7 w-7 place-items-center rounded-lg text-dim hover:bg-panel3"><X size={16} /></button>
             </div>
             <div className="max-h-[70vh] space-y-2 overflow-y-auto p-4">
               {arquivadas.length === 0 ? (
@@ -344,7 +344,7 @@ export default function PrescricaoPaciente({ pacId }) {
           <div className="relative w-full max-w-md overflow-hidden rounded-[14px] border border-border bg-panel shadow-win">
             <div className="flex items-center justify-between border-b border-hair px-4 py-3">
               <span className="flex items-center gap-2 text-[14px] font-extrabold text-text"><Send size={16} /> Criar solicitação</span>
-              <button onClick={() => setSolicitar(null)} className="grid h-7 w-7 place-items-center rounded-lg text-dim hover:bg-panel3"><X size={16} /></button>
+              <button onClick={() => setSolicitar(null)} aria-label="Fechar solicitação" className="grid h-7 w-7 place-items-center rounded-lg text-dim hover:bg-panel3"><X size={16} /></button>
             </div>
             <div className="max-h-[70vh] overflow-y-auto p-4">
               <p className="mb-3 text-[12px] text-dim">Itens a separar na farmácia e entregar na casa do paciente. Ajuste as quantidades.</p>

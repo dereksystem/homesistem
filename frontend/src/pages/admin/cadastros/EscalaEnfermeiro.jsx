@@ -256,8 +256,8 @@ export default function EscalaEnfermeiro({ pacId, vinculos, nomePorId }) {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[13px] font-bold capitalize text-text">{titulo()}</span>
-          <button onClick={() => navegar(-1)} className="grid h-8 w-8 place-items-center rounded-lg border border-border text-dim transition hover:bg-panel3"><ChevronLeft size={16} /></button>
-          <button onClick={() => navegar(1)} className="grid h-8 w-8 place-items-center rounded-lg border border-border text-dim transition hover:bg-panel3"><ChevronRight size={16} /></button>
+          <button onClick={() => navegar(-1)} aria-label="Período anterior" className="grid h-8 w-8 place-items-center rounded-lg border border-border text-dim transition hover:bg-panel3"><ChevronLeft size={16} /></button>
+          <button onClick={() => navegar(1)} aria-label="Próximo período" className="grid h-8 w-8 place-items-center rounded-lg border border-border text-dim transition hover:bg-panel3"><ChevronRight size={16} /></button>
         </div>
       </div>
 
@@ -316,7 +316,7 @@ export default function EscalaEnfermeiro({ pacId, vinculos, nomePorId }) {
           <div className="relative w-full max-w-md overflow-hidden rounded-[14px] border border-border bg-panel shadow-win">
             <div className="flex items-center justify-between border-b border-hair px-4 py-3">
               <span className="text-[14px] font-extrabold capitalize text-text">{parseYmd(diaSel).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}</span>
-              <button onClick={() => setDiaSel(null)} className="grid h-7 w-7 place-items-center rounded-lg text-dim hover:bg-panel3"><X size={16} /></button>
+              <button onClick={() => setDiaSel(null)} aria-label="Fechar detalhes do dia" className="grid h-7 w-7 place-items-center rounded-lg text-dim hover:bg-panel3"><X size={16} /></button>
             </div>
             <div className="max-h-[70vh] overflow-y-auto p-4">
               <DiaShifts pacId={pacId} shifts={porDia[diaSel] || []} exclusoes={exclPorDia[diaSel] || []} vinculos={vinculos} nomePorId={nomePorId} onChange={refetch} />

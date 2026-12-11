@@ -31,7 +31,12 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="pointer-events-none fixed bottom-5 left-1/2 z-[100] flex w-[min(420px,92vw)] -translate-x-1/2 flex-col items-center gap-2">
+      {/* Região viva: o container existe sempre no DOM (mesmo vazio) para que o
+          leitor de tela anuncie os toasts inseridos depois. "polite" não
+          interrompe a leitura em andamento — adequado porque o usuário acabou
+          de agir e está olhando a tela. */}
+      <div role="status" aria-live="polite" aria-atomic="false"
+           className="pointer-events-none fixed bottom-5 left-1/2 z-[100] flex w-[min(420px,92vw)] -translate-x-1/2 flex-col items-center gap-2">
         {toasts.map((t) => {
           const e = ESTILO[t.tipo] || ESTILO.info;
           return (
@@ -41,7 +46,8 @@ export function ToastProvider({ children }) {
                 <e.Icone size={16} strokeWidth={2.1} />
               </span>
               <span className="flex-1 text-[12.5px] font-medium text-text">{t.msg}</span>
-              <button onClick={() => remover(t.id)} aria-label="Fechar" className="text-faint transition hover:text-text">
+              <button onClick={() => remover(t.id)} aria-label="Fechar aviso"
+                      className="rounded text-faint transition hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 <X size={14} />
               </button>
             </div>
