@@ -42,7 +42,21 @@ if not exist "%RAIZ%\frontend\node_modules" (
 
 rem --- Backend (FastAPI / uvicorn) ouvindo em toda a rede (0.0.0.0:8000) ---
 echo [1/2] Iniciando BACKEND   -^> http://localhost:8000/docs
-start "HomeCare Backend" /D "%RAIZ%\backend" cmd /k python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+rem --- Escolhe o Python: prefere o .venv do backend, cai no do PATH se nao houver.
+rem     O venv existe porque a stack do projeto nao tem wheel para Python 3.15+;
+rem     usar o "python" do PATH quebra se a versao padrao da maquina for recente.
+set "PY=python"
+if exist "%RAIZ%\backend\.venv\Scripts\python.exe" (
+  set "PY=%RAIZ%\backend\.venv\Scripts\python.exe"
+  echo [setup] Usando o ambiente virtual em backend\.venv
+) else (
+  echo [aviso] Sem backend\.venv — usando o Python do PATH.
+  echo         Se falhar por versao, crie o venv com um Python 3.11-3.14:
+  echo           py -3.14 -m venv backend\.venv
+  echo           backend\.venv\Scripts\python -m pip install -r backend\requirements.txt
+)
+
+start "HomeCare Backend" /D "%RAIZ%\backend" cmd /k "%PY%" -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
 rem --- Frontend (Vite) exposto na rede (host:true no vite.config.js) ---
 echo [2/2] Iniciando FRONTEND  -^> http://localhost:5173
