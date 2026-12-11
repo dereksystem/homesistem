@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, PackageSearch, Plus, Snowflake } from "lucid
 import api from "../../../api/client.js";
 import { Badge, Btn, Card, EmptyState, ErrorMsg, PageHeader, SearchInput, Select, SkeletonList } from "../../../components/ui.jsx";
 import ProdutoForm from "./ProdutoForm.jsx";
+import { useDefinirParams, useParamEstado, useParamNumero } from "../../../hooks/useParamEstado.js";
 
 const POR_PAGINA = [10, 20, 50, 100];
 
@@ -14,13 +15,16 @@ export default function CadastroProdutos() {
   const [subgrupos, setSubgrupos] = useState([]);
   const [formas, setFormas] = useState([]);
 
-  const [busca, setBusca] = useState("");
-  const [grupoId, setGrupoId] = useState("");
-  const [subgrupoId, setSubgrupoId] = useState("");
-  const [ativo, setAtivo] = useState("");     // "" | "true" | "false"
-  const [estoque, setEstoque] = useState(""); // "" | "com" | "sem"
-  const [pagina, setPagina] = useState(1);
-  const [porPagina, setPorPagina] = useState(20);
+  // Filtros, busca e paginação vivem na URL: a tela sobrevive ao refresh,
+  // volta certo no botão Voltar e o link pode ser mandado para um colega.
+  const [busca] = useParamEstado("busca");
+  const [grupoId] = useParamEstado("grupo");
+  const [subgrupoId] = useParamEstado("subgrupo");
+  const [ativo] = useParamEstado("ativo");       // "" | "true" | "false"
+  const [estoque] = useParamEstado("estoque");   // "" | "com" | "sem"
+  const [pagina, setPagina] = useParamNumero("pagina", 1);
+  const [porPagina] = useParamNumero("porPagina", 20);
+  const definirParams = useDefinirParams();
   const [erro, setErro] = useState("");
 
   const grupoPorId = useMemo(() => Object.fromEntries(grupos.map((g) => [g.gruId, g.gruNome])), [grupos]);
@@ -57,7 +61,9 @@ export default function CadastroProdutos() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagina, porPagina, busca, grupoId, subgrupoId, ativo, estoque, view.mode]);
 
-  const filtro = (setter) => (v) => { setter(v); setPagina(1); };
+  // Trocar um filtro volta para a primeira página: o conjunto de resultados é
+  // outro, e continuar na página 7 do conjunto anterior não significa nada.
+  const filtro = (chave) => (v) => definirParams({ [chave]: v, pagina: "" });
 
   if (view.mode === "form") {
     return (
@@ -84,23 +90,23 @@ export default function CadastroProdutos() {
 
       {/* Filtros: busca em destaque + 4 filtros num grid compacto */}
       <div className="mb-3 space-y-2">
-        <SearchInput value={busca} onChange={(e) => filtro(setBusca)(e.target.value)}
+        <SearchInput value={busca} onChange={(e) => filtro("busca")(e.target.value)}
                      placeholder="Buscar por nome ou código…" />
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          <Select value={grupoId} onChange={(e) => { setGrupoId(e.target.value); setSubgrupoId(""); setPagina(1); }}>
+          <Select value={grupoId} onChange={(e) => definirParams({ grupo: e.target.value, subgrupo: "", pagina: "" })}>
             <option value="">Todos os grupos</option>
             {grupos.map((g) => <option key={g.gruId} value={g.gruId}>{g.gruNome}</option>)}
           </Select>
-          <Select value={subgrupoId} onChange={(e) => filtro(setSubgrupoId)(e.target.value)} disabled={!grupoId}>
+          <Select value={subgrupoId} onChange={(e) => filtro("subgrupo")(e.target.value)} disabled={!grupoId}>
             <option value="">{grupoId ? "Todos os sub grupos" : "Sub grupo"}</option>
             {subgruposDoGrupo.map((s) => <option key={s.sgrId} value={s.sgrId}>{s.sgrNome}</option>)}
           </Select>
-          <Select value={estoque} onChange={(e) => filtro(setEstoque)(e.target.value)}>
+          <Select value={estoque} onChange={(e) => filtro("estoque")(e.target.value)}>
             <option value="">Estoque (todos)</option>
             <option value="com">Com estoque</option>
             <option value="sem">Sem estoque</option>
           </Select>
-          <Select value={ativo} onChange={(e) => filtro(setAtivo)(e.target.value)}>
+          <Select value={ativo} onChange={(e) => filtro("ativo")(e.target.value)}>
             <option value="">Ativos e inativos</option>
             <option value="true">Só ativos</option>
             <option value="false">Só inativos</option>
@@ -187,19 +193,19 @@ export default function CadastroProdutos() {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-dim">
         <div className="flex items-center gap-2">
           <span>Por página:</span>
-          <Select className="w-auto" value={porPagina} onChange={(e) => { setPorPagina(Number(e.target.value)); setPagina(1); }}>
+          <Select className="w-auto" value={porPagina} onChange={(e) => definirParams({ porPagina: e.target.value, pagina: "" })}>
             {POR_PAGINA.map((n) => <option key={n} value={n}>{n}</option>)}
           </Select>
         </div>
         <div className="flex items-center gap-3">
           <span>{ini}–{fim} de {dados.total}</span>
           <div className="flex items-center gap-1">
-            <button onClick={() => setPagina((p) => Math.max(1, p - 1))} disabled={dados.pagina <= 1}
+            <button onClick={() => setPagina(Math.max(1, pagina - 1))} disabled={dados.pagina <= 1}
                     className="grid h-8 w-8 place-items-center rounded-lg border border-border text-dim transition hover:bg-panel3 disabled:opacity-40">
               <ChevronLeft size={16} />
             </button>
             <span className="px-1 text-[12px] font-semibold text-text">{dados.pagina}/{totalPag}</span>
-            <button onClick={() => setPagina((p) => Math.min(totalPag, p + 1))} disabled={dados.pagina >= totalPag}
+            <button onClick={() => setPagina(Math.min(totalPag, pagina + 1))} disabled={dados.pagina >= totalPag}
                     className="grid h-8 w-8 place-items-center rounded-lg border border-border text-dim transition hover:bg-panel3 disabled:opacity-40">
               <ChevronRight size={16} />
             </button>

@@ -6,6 +6,7 @@ import { useToast } from "../../../components/Toast.jsx";
 import ProdutoEstoque from "./ProdutoEstoque.jsx";
 import ProdutoPerdas from "./ProdutoPerdas.jsx";
 import ProdutoMovimentacao from "./ProdutoMovimentacao.jsx";
+import { useParamEstado } from "../../../hooks/useParamEstado.js";
 
 const ABAS = [
   { id: "principal", rotulo: "Principal" },
@@ -25,7 +26,8 @@ const numOrNull = (v) => (v === "" || v === null || v === undefined ? null : Num
 
 export default function ProdutoForm({ proId, onVoltar }) {
   const [id, setId] = useState(proId);
-  const [aba, setAba] = useState("principal");
+  // A aba fica na URL: dá para mandar o link já aberto na aba certa.
+  const [aba, setAba] = useParamEstado("aba", "principal");
   const [form, setForm] = useState(VAZIO);
   const [principioIds, setPrincipioIds] = useState([]);
   const [ap, setAp] = useState({ unidades: [], formas: [], fabricantes: [], grupos: [], subgrupos: [], principios: [] });

@@ -7,6 +7,7 @@ import PrescricaoPaciente from "./PrescricaoPaciente.jsx";
 import EnviosPaciente from "./EnviosPaciente.jsx";
 import PerdasPaciente from "./PerdasPaciente.jsx";
 import KitPaciente from "./KitPaciente.jsx";
+import { useParamEstado } from "../../../hooks/useParamEstado.js";
 
 const ABAS = [
   { id: "principal", rotulo: "Principal" },
@@ -28,7 +29,8 @@ const VAZIO = {
 
 export default function PacienteForm({ pacId, onVoltar }) {
   const [id, setId] = useState(pacId); // vira número após o primeiro salvar
-  const [aba, setAba] = useState("principal");
+  // A aba fica na URL: dá para mandar o link já aberto na aba certa.
+  const [aba, setAba] = useParamEstado("aba", "principal");
   const [form, setForm] = useState(VAZIO);
   const [erro, setErro] = useState("");
   const [ok, setOk] = useState("");

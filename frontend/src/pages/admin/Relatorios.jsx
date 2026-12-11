@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../../api/client.js";
 import { Card, EmptyState, PageHeader, Select, SkeletonList } from "../../components/ui.jsx";
+import { useParamEstado } from "../../hooks/useParamEstado.js";
 
 const STATUS_ROTULO = {
   PEDIDO: "Aguardando", SEPARADO: "Em separação", ENVIADO: "Em trânsito", ENTREGUE: "Entregue",
@@ -14,7 +15,8 @@ const ABAS = [
 ];
 
 export default function Relatorios() {
-  const [aba, setAba] = useState("requisicoes");
+  // A aba fica na URL: dá para mandar o link já aberto na aba certa.
+  const [aba, setAba] = useParamEstado("rel", "requisicoes");
 
   return (
     <div>

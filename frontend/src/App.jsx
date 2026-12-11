@@ -39,7 +39,20 @@ import ConfigLog from "./pages/admin/config/ConfigLog.jsx";
 import ConfigPainel from "./pages/admin/config/ConfigPainel.jsx";
 
 export default function App() {
-  const { ambiente } = useAuth();
+  const { ambiente, carregando } = useAuth();
+
+  // Enquanto o /me não responde, `ambiente` é indefinido e nenhuma rota do
+  // painel existe ainda — qualquer URL cairia no catch-all abaixo e seria
+  // trocada por "/" com replace, destruindo o endereço antes da sessão ficar
+  // pronta. Era por isso que abrir /relatorios direto, recarregar a página ou
+  // usar um favorito sempre terminava no Dashboard.
+  if (carregando) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-[13px] text-dim">
+        Carregando…
+      </div>
+    );
+  }
 
   return (
     <Routes>
