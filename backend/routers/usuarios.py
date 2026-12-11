@@ -38,6 +38,7 @@ def criar(dados: UsuarioCreate, db: Session = Depends(get_db)):
         usuNome=dados.usuNome,
         usuEmail=dados.usuEmail,
         usuPerfil=dados.usuPerfil.value,
+        usuGrupoId=dados.usuGrupoId,
         usuAtivo=dados.usuAtivo,
         usuSenhaHash=hash_senha(dados.senha),
     )
@@ -59,6 +60,8 @@ def atualizar(usuario_id: int, dados: UsuarioUpdate, db: Session = Depends(get_d
         usuario.usuEmail = dados.usuEmail
     if dados.usuPerfil is not None:
         usuario.usuPerfil = dados.usuPerfil.value
+    if dados.usuGrupoId is not None:
+        usuario.usuGrupoId = dados.usuGrupoId
     if dados.usuAtivo is not None:
         usuario.usuAtivo = dados.usuAtivo
     if dados.senha is not None:

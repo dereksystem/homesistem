@@ -31,12 +31,12 @@ def _soma_estoque(db: Session, tipo_local: str) -> float:
 @router.get("/resumo", dependencies=[Depends(_coordenacao)])
 def resumo(db: Session = Depends(get_db)):
     """Cards do dashboard: estoque na farmácia, nas casas, em trânsito, etc."""
-    abertas = ("PEDIDO", "ENVIADO", "ENTREGUE")
+    abertas = ("PEDIDO", "SEPARADO", "ENVIADO", "ENTREGUE")
     return {
         "itensFarmacia": _soma_estoque(db, "CENTRAL"),
         "nasCasas": _soma_estoque(db, "SATELITE"),
         "emTransito": db.query(func.count(Requisicao.reqId))
-        .filter(Requisicao.reqStatus == "ENVIADO")
+        .filter(Requisicao.reqStatus.in_(("SEPARADO", "ENVIADO")))
         .scalar(),
         "numPacientes": db.query(func.count(Paciente.pacId))
         .filter(Paciente.pacAtivo == True)  # noqa: E712

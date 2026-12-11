@@ -12,6 +12,7 @@ class Perfil(str, enum.Enum):
 class TipoLocal(str, enum.Enum):
     CENTRAL = "CENTRAL"
     SATELITE = "SATELITE"
+    BLOQUEIO = "BLOQUEIO"  # almoxarifado global de quarentena (lotes vencidos)
 
 
 class TipoEndereco(str, enum.Enum):
@@ -30,10 +31,13 @@ class TipoMovimentacao(str, enum.Enum):
     TRANSFERENCIA = "TRANSFERENCIA"
     BAIXA = "BAIXA"
     AJUSTE = "AJUSTE"
+    PERDA = "PERDA"  # baixa por perda de dosagem (lançada pelo enfermeiro)
+    BLOQUEIO = "BLOQUEIO"  # lote vencido movido para a quarentena
 
 
 class StatusRequisicao(str, enum.Enum):
     PEDIDO = "PEDIDO"
+    SEPARADO = "SEPARADO"
     ENVIADO = "ENVIADO"
     ENTREGUE = "ENTREGUE"
     CONFIRMADO = "CONFIRMADO"

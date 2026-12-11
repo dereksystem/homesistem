@@ -23,13 +23,24 @@ class RecusaIn(BaseModel):
     motivo: str | None = None
 
 
+# ---- Recebimento item a item ----
+class RecebimentoItemIn(BaseModel):
+    produto_id: int
+    quantidade_recebida: float = Field(ge=0)
+
+
+class RecebimentoIn(BaseModel):
+    itens: list[RecebimentoItemIn] = Field(min_length=1)
+
+
 # ---- Saída ----
 class RequisicaoItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     rqiId: int
     rqiProdutoId: int
     rqiQtdeSolicitada: float
-    rqiQtdeAtendida: float
+    rqiQtdeEnviada: float
+    rqiQtdeRecebida: float
     rqiFalta: float | None = None
 
 

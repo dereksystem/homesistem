@@ -3,13 +3,22 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import { AuthProvider } from "./auth/AuthContext.jsx";
+import { PatientProvider } from "./patient/PatientContext.jsx";
+import { ToastProvider } from "./components/Toast.jsx";
+import { AlertsProvider } from "./alerts/AlertsContext.jsx";
 import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <App />
+        <PatientProvider>
+          <ToastProvider>
+            <AlertsProvider>
+              <App />
+            </AlertsProvider>
+          </ToastProvider>
+        </PatientProvider>
       </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>

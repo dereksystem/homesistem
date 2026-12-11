@@ -18,8 +18,9 @@ class Requisicao(Base):
     reqPacienteId = Column(Integer, ForeignKey("Paciente.pacId"), nullable=False)
     reqStatus = Column(String(22), nullable=False, default="PEDIDO")
     reqNivelUrgencia = Column(String(12), nullable=False, default="PADRAO")
+    reqCoberturaDias = Column(Integer, nullable=True)  # dias que o envio precisa cobrir
     reqUsuarioSolicitanteId = Column(Integer, ForeignKey("Usuario.usuId"), nullable=False)
-    reqDataSolicitacao = Column(DateTime, server_default=func.sysdatetime())
+    reqDataSolicitacao = Column(DateTime, server_default=func.now())
     reqDataEnvio = Column(DateTime, nullable=True)
     reqDataEntrega = Column(DateTime, nullable=True)
 
@@ -27,7 +28,7 @@ class Requisicao(Base):
 
 
 class RequisicaoItem(Base):
-    """Item por produto. rqiQtdeAtendida é preenchida no envio (FEFO)."""
+    """Item por produto. enviada = separado pela farmácia; recebida = conferido pelo enfermeiro."""
 
     __tablename__ = "RequisicaoItem"
 
@@ -35,11 +36,12 @@ class RequisicaoItem(Base):
     rqiRequisicaoId = Column(Integer, ForeignKey("Requisicao.reqId"), nullable=False)
     rqiProdutoId = Column(Integer, ForeignKey("Produto.proId"), nullable=False)
     rqiQtdeSolicitada = Column(Numeric(18, 3), nullable=False)
-    rqiQtdeAtendida = Column(Numeric(18, 3), nullable=False, default=0)
-    # Coluna calculada/persistida no banco (solicitada - atendida): só leitura.
+    rqiQtdeEnviada = Column(Numeric(18, 3), nullable=False, default=0)  # farmácia separa (FEFO)
+    rqiQtdeRecebida = Column(Numeric(18, 3), nullable=False, default=0)  # enfermeiro confere
+    # Falta para o paciente = solicitada - recebida (coluna calculada/persistida).
     rqiFalta = Column(
         Numeric(18, 3),
-        Computed("rqiQtdeSolicitada - rqiQtdeAtendida", persisted=True),
+        Computed("rqiQtdeSolicitada - rqiQtdeRecebida", persisted=True),
     )
 
     requisicao = relationship("Requisicao", back_populates="itens")

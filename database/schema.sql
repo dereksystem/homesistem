@@ -1,423 +1,571 @@
 /* =============================================================================
-   HomeCare Manager — Schema do Banco de Dados (SQL Server)
+   HomeCare Manager — Schema do Banco de Dados (PostgreSQL 16)
    Fase 1 — Fundação de Dados
    Convenções: tabelas PascalCase, colunas camelCase com prefixo de 3 letras.
+   IMPORTANTE: o SQLAlchemy gera SQL com identificadores entre aspas (preservando
+   o case dos nomes mixed-case dos modelos). Por isso TODAS as tabelas e colunas
+   aqui são declaradas entre aspas duplas — sem isso o Postgres rebaixaria os
+   nomes para minúsculas e o ORM não os encontraria.
+
+   Este arquivo é DDL puro (sem CREATE DATABASE / sem separador de lote): o banco
+   é criado por fora (psql / fixture de teste) e este script aplicado em seguida.
    Referência de modelagem: PLANO_FASE1.md
    ============================================================================= */
 
 /* -----------------------------------------------------------------------------
-   Banco de dados
+   Limpeza (CASCADE resolve as dependências) — facilita reexecução
    ----------------------------------------------------------------------------- */
-IF DB_ID('HomeCare') IS NULL
-    CREATE DATABASE HomeCare;
-GO
-USE HomeCare;
-GO
-
-/* -----------------------------------------------------------------------------
-   Limpeza (ordem inversa de dependência) — facilita reexecução em desenvolvimento
-   ----------------------------------------------------------------------------- */
-IF OBJECT_ID('dbo.Alerta','U')           IS NOT NULL DROP TABLE dbo.Alerta;
-IF OBJECT_ID('dbo.RequisicaoItem','U')   IS NOT NULL DROP TABLE dbo.RequisicaoItem;
-IF OBJECT_ID('dbo.Requisicao','U')       IS NOT NULL DROP TABLE dbo.Requisicao;
-IF OBJECT_ID('dbo.PedidoCompraItem','U') IS NOT NULL DROP TABLE dbo.PedidoCompraItem;
-IF OBJECT_ID('dbo.PedidoCompra','U')     IS NOT NULL DROP TABLE dbo.PedidoCompra;
-IF OBJECT_ID('dbo.Movimentacao','U')     IS NOT NULL DROP TABLE dbo.Movimentacao;
-IF OBJECT_ID('dbo.EstoqueSaldo','U')     IS NOT NULL DROP TABLE dbo.EstoqueSaldo;
-IF OBJECT_ID('dbo.Lote','U')             IS NOT NULL DROP TABLE dbo.Lote;
-IF OBJECT_ID('dbo.ReceitaItem','U')      IS NOT NULL DROP TABLE dbo.ReceitaItem;
-IF OBJECT_ID('dbo.Receita','U')          IS NOT NULL DROP TABLE dbo.Receita;
-IF OBJECT_ID('dbo.PacienteTecnico','U')  IS NOT NULL DROP TABLE dbo.PacienteTecnico;
-IF OBJECT_ID('dbo.Endereco','U')         IS NOT NULL DROP TABLE dbo.Endereco;
-IF OBJECT_ID('dbo.Produto','U')          IS NOT NULL DROP TABLE dbo.Produto;
-IF OBJECT_ID('dbo.Subgrupo','U')         IS NOT NULL DROP TABLE dbo.Subgrupo;
-IF OBJECT_ID('dbo.Grupo','U')            IS NOT NULL DROP TABLE dbo.Grupo;
-IF OBJECT_ID('dbo.Fabricante','U')       IS NOT NULL DROP TABLE dbo.Fabricante;
-IF OBJECT_ID('dbo.Unidade','U')          IS NOT NULL DROP TABLE dbo.Unidade;
-IF OBJECT_ID('dbo.Local','U')            IS NOT NULL DROP TABLE dbo.[Local];
-IF OBJECT_ID('dbo.Paciente','U')         IS NOT NULL DROP TABLE dbo.Paciente;
-IF OBJECT_ID('dbo.Fornecedor','U')       IS NOT NULL DROP TABLE dbo.Fornecedor;
-IF OBJECT_ID('dbo.Usuario','U')          IS NOT NULL DROP TABLE dbo.Usuario;
-GO
+DROP TABLE IF EXISTS "Alerta"            CASCADE;
+DROP TABLE IF EXISTS "RequisicaoItem"    CASCADE;
+DROP TABLE IF EXISTS "Requisicao"        CASCADE;
+DROP TABLE IF EXISTS "PedidoCompraItem"  CASCADE;
+DROP TABLE IF EXISTS "PedidoCompra"      CASCADE;
+DROP TABLE IF EXISTS "KitItem"           CASCADE;
+DROP TABLE IF EXISTS "Kit"               CASCADE;
+DROP TABLE IF EXISTS "Perda"             CASCADE;
+DROP TABLE IF EXISTS "Movimentacao"      CASCADE;
+DROP TABLE IF EXISTS "EstoqueSaldo"      CASCADE;
+DROP TABLE IF EXISTS "Lote"              CASCADE;
+DROP TABLE IF EXISTS "ReceitaItem"       CASCADE;
+DROP TABLE IF EXISTS "Receita"           CASCADE;
+DROP TABLE IF EXISTS "ProdutoPrincipio"  CASCADE;
+DROP TABLE IF EXISTS "Produto"           CASCADE;
+DROP TABLE IF EXISTS "Subgrupo"          CASCADE;
+DROP TABLE IF EXISTS "Grupo"             CASCADE;
+DROP TABLE IF EXISTS "PrincipioAtivo"    CASCADE;
+DROP TABLE IF EXISTS "FormaFarmaceutica" CASCADE;
+DROP TABLE IF EXISTS "Fabricante"        CASCADE;
+DROP TABLE IF EXISTS "Unidade"           CASCADE;
+DROP TABLE IF EXISTS "PacienteTecnico"   CASCADE;
+DROP TABLE IF EXISTS "Endereco"          CASCADE;
+DROP TABLE IF EXISTS "Local"             CASCADE;
+DROP TABLE IF EXISTS "EscalaExclusao"    CASCADE;
+DROP TABLE IF EXISTS "Escala"            CASCADE;
+DROP TABLE IF EXISTS "Paciente"          CASCADE;
+DROP TABLE IF EXISTS "Fornecedor"        CASCADE;
+DROP TABLE IF EXISTS "LogAtividade"      CASCADE;
+DROP TABLE IF EXISTS "Usuario"           CASCADE;
+DROP TABLE IF EXISTS "GrupoAcesso"       CASCADE;
 
 /* =============================================================================
    NÚCLEO / ACESSO
    ============================================================================= */
 
-CREATE TABLE dbo.Usuario (
-    usuId         INT IDENTITY(1,1) NOT NULL,
-    usuNome       NVARCHAR(150)     NOT NULL,
-    usuEmail      NVARCHAR(150)     NOT NULL,
-    usuSenhaHash  NVARCHAR(255)     NOT NULL,
-    usuPerfil     VARCHAR(20)       NOT NULL,
-    usuAtivo      BIT               NOT NULL CONSTRAINT DF_Usuario_Ativo DEFAULT (1),
-    usuCriadoEm   DATETIME2(0)      NOT NULL CONSTRAINT DF_Usuario_CriadoEm DEFAULT (SYSDATETIME()),
-    CONSTRAINT PK_Usuario       PRIMARY KEY (usuId),
-    CONSTRAINT UQ_Usuario_Email UNIQUE (usuEmail),
-    CONSTRAINT CK_Usuario_Perfil CHECK (usuPerfil IN ('ADMINISTRADOR','FARMACEUTICO','ENFERMEIRO'))
+-- Grupo de acesso: módulos permitidos (CSV) para visibilidade de menu/funções.
+CREATE TABLE "GrupoAcesso" (
+    "graId"      INT GENERATED BY DEFAULT AS IDENTITY,
+    "graNome"    VARCHAR(100)     NOT NULL,
+    "graModulos" VARCHAR(500)     NULL,
+    CONSTRAINT "PK_GrupoAcesso" PRIMARY KEY ("graId")
 );
-GO
+
+CREATE TABLE "Usuario" (
+    "usuId"         INT GENERATED BY DEFAULT AS IDENTITY,
+    "usuNome"       VARCHAR(150)     NOT NULL,
+    "usuEmail"      VARCHAR(150)     NOT NULL,
+    "usuSenhaHash"  VARCHAR(255)     NOT NULL,
+    "usuPerfil"     VARCHAR(20)      NOT NULL,
+    "usuGrupoId"    INT              NULL,
+    "usuAtivo"      BOOLEAN          NOT NULL DEFAULT TRUE,
+    "usuCriadoEm"   TIMESTAMP        NOT NULL DEFAULT now(),
+    CONSTRAINT "PK_Usuario"       PRIMARY KEY ("usuId"),
+    CONSTRAINT "UQ_Usuario_Email" UNIQUE ("usuEmail"),
+    CONSTRAINT "FK_Usuario_Grupo" FOREIGN KEY ("usuGrupoId") REFERENCES "GrupoAcesso"("graId"),
+    CONSTRAINT "CK_Usuario_Perfil" CHECK ("usuPerfil" IN ('ADMINISTRADOR','FARMACEUTICO','ENFERMEIRO'))
+);
+
+-- Log de auditoria: toda ação de escrita registrada por middleware.
+CREATE TABLE "LogAtividade" (
+    "logId"        INT GENERATED BY DEFAULT AS IDENTITY,
+    "logUsuarioId" INT              NULL,
+    "logMetodo"    VARCHAR(10)      NOT NULL,
+    "logCaminho"   VARCHAR(300)     NOT NULL,
+    "logStatus"    INT              NULL,
+    "logDataHora"  TIMESTAMP        NOT NULL DEFAULT now(),
+    CONSTRAINT "PK_LogAtividade"        PRIMARY KEY ("logId"),
+    CONSTRAINT "FK_LogAtividade_Usuario" FOREIGN KEY ("logUsuarioId") REFERENCES "Usuario"("usuId")
+);
 
 /* =============================================================================
    CADASTROS BASE
    ============================================================================= */
 
-CREATE TABLE dbo.Fornecedor (
-    forId    INT IDENTITY(1,1) NOT NULL,
-    forNome  NVARCHAR(150)     NOT NULL,
-    forCnpj  VARCHAR(18)       NULL,
-    forAtivo BIT               NOT NULL CONSTRAINT DF_Fornecedor_Ativo DEFAULT (1),
-    CONSTRAINT PK_Fornecedor PRIMARY KEY (forId)
+CREATE TABLE "Fornecedor" (
+    "forId"    INT GENERATED BY DEFAULT AS IDENTITY,
+    "forNome"  VARCHAR(150)     NOT NULL,
+    "forCnpj"  VARCHAR(18)      NULL,
+    "forAtivo" BOOLEAN          NOT NULL DEFAULT TRUE,
+    CONSTRAINT "PK_Fornecedor" PRIMARY KEY ("forId")
 );
-GO
 
-CREATE TABLE dbo.Paciente (
-    pacId            INT IDENTITY(1,1) NOT NULL,
-    pacNome          NVARCHAR(150)     NOT NULL,
-    pacDocumento     VARCHAR(20)       NULL,
-    pacPeriodoInicio DATE              NULL,   -- período de atendimento/contrato
-    pacPeriodoFim    DATE              NULL,
-    pacAtivo         BIT               NOT NULL CONSTRAINT DF_Paciente_Ativo DEFAULT (1),
-    CONSTRAINT PK_Paciente PRIMARY KEY (pacId)
+CREATE TABLE "Paciente" (
+    "pacId"            INT GENERATED BY DEFAULT AS IDENTITY,
+    "pacNome"          VARCHAR(150)     NOT NULL,
+    "pacDocumento"     VARCHAR(20)      NULL,   -- CPF
+    "pacNascimento"    DATE             NULL,   -- data de nascimento
+    "pacResponsavel"   VARCHAR(150)     NULL,   -- responsável pelo paciente
+    "pacTelefone1"     VARCHAR(20)      NULL,
+    "pacTelefone2"     VARCHAR(20)      NULL,
+    "pacPeriodoInicio" DATE             NULL,   -- período de atendimento/contrato
+    "pacPeriodoFim"    DATE             NULL,
+    "pacAtivo"         BOOLEAN          NOT NULL DEFAULT TRUE,
+    CONSTRAINT "PK_Paciente" PRIMARY KEY ("pacId")
 );
-GO
+
+-- Escala de trabalho do enfermeiro na casa do paciente (um turno por dia).
+CREATE TABLE "Escala" (
+    "escId"          INT GENERATED BY DEFAULT AS IDENTITY,
+    "escPacienteId"  INT              NOT NULL,
+    "escUsuarioId"   INT              NOT NULL,
+    "escData"        DATE             NOT NULL,
+    "escHoraEntrada" VARCHAR(5)       NULL,   -- "07:00"
+    "escHoraSaida"   VARCHAR(5)       NULL,
+    "escTipo"        VARCHAR(10)      NULL,   -- regime: 12x36 | 24x48 | 24x72 | 24x24
+    "escCriadoEm"    TIMESTAMP        NOT NULL DEFAULT now(),
+    "escSubDeUsuarioId" INT           NULL,   -- enfermeiro substituído
+    "escSubMotivo"   VARCHAR(300)     NULL,   -- motivo da substituição
+    "escSubUsuarioId" INT             NULL,   -- quem fez a substituição
+    "escSubEm"       TIMESTAMP        NULL,
+    CONSTRAINT "PK_Escala" PRIMARY KEY ("escId"),
+    CONSTRAINT "FK_Escala_Paciente" FOREIGN KEY ("escPacienteId") REFERENCES "Paciente"("pacId"),
+    CONSTRAINT "FK_Escala_Usuario"  FOREIGN KEY ("escUsuarioId")  REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "FK_Escala_SubDe"     FOREIGN KEY ("escSubDeUsuarioId") REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "FK_Escala_SubPor"    FOREIGN KEY ("escSubUsuarioId")   REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "UQ_Escala" UNIQUE ("escPacienteId", "escUsuarioId", "escData")
+);
+
+-- Auditoria de plantões excluídos da escala (guarda o motivo da exclusão).
+CREATE TABLE "EscalaExclusao" (
+    "exclId"          INT GENERATED BY DEFAULT AS IDENTITY,
+    "exclPacienteId"  INT              NOT NULL,
+    "exclUsuarioId"   INT              NOT NULL,
+    "exclData"        DATE             NOT NULL,
+    "exclHoraEntrada" VARCHAR(5)       NULL,
+    "exclHoraSaida"   VARCHAR(5)       NULL,
+    "exclTipo"        VARCHAR(10)      NULL,
+    "exclMotivo"      VARCHAR(300)     NULL,
+    "exclPorUsuarioId" INT             NULL,
+    "exclEm"          TIMESTAMP        NOT NULL DEFAULT now(),
+    CONSTRAINT "PK_EscalaExclusao" PRIMARY KEY ("exclId"),
+    CONSTRAINT "FK_EscalaExcl_Paciente" FOREIGN KEY ("exclPacienteId") REFERENCES "Paciente"("pacId"),
+    CONSTRAINT "FK_EscalaExcl_Usuario"  FOREIGN KEY ("exclUsuarioId")  REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "FK_EscalaExcl_Por"      FOREIGN KEY ("exclPorUsuarioId") REFERENCES "Usuario"("usuId")
+);
 
 -- Almoxarifado: a Farmácia Central e cada Casa de Paciente são "Locais".
-CREATE TABLE dbo.[Local] (
-    locId        INT IDENTITY(1,1) NOT NULL,
-    locNome      NVARCHAR(150)     NOT NULL,
-    locTipo      VARCHAR(10)       NOT NULL,
-    locPacienteId INT              NULL,   -- preenchido quando locTipo = 'SATELITE'
-    locAtivo     BIT               NOT NULL CONSTRAINT DF_Local_Ativo DEFAULT (1),
-    CONSTRAINT PK_Local          PRIMARY KEY (locId),
-    CONSTRAINT FK_Local_Paciente FOREIGN KEY (locPacienteId) REFERENCES dbo.Paciente(pacId),
-    CONSTRAINT CK_Local_Tipo     CHECK (locTipo IN ('CENTRAL','SATELITE')),
-    -- Coerência: SATELITE exige paciente; CENTRAL não tem paciente.
-    CONSTRAINT CK_Local_PacienteCoerente CHECK (
-        (locTipo = 'SATELITE' AND locPacienteId IS NOT NULL) OR
-        (locTipo = 'CENTRAL'  AND locPacienteId IS NULL)
+CREATE TABLE "Local" (
+    "locId"        INT GENERATED BY DEFAULT AS IDENTITY,
+    "locNome"      VARCHAR(150)     NOT NULL,
+    "locTipo"      VARCHAR(10)      NOT NULL,
+    "locPacienteId" INT             NULL,   -- preenchido quando locTipo = 'SATELITE'
+    "locAtivo"     BOOLEAN          NOT NULL DEFAULT TRUE,
+    CONSTRAINT "PK_Local"          PRIMARY KEY ("locId"),
+    CONSTRAINT "FK_Local_Paciente" FOREIGN KEY ("locPacienteId") REFERENCES "Paciente"("pacId"),
+    CONSTRAINT "CK_Local_Tipo"     CHECK ("locTipo" IN ('CENTRAL','SATELITE','BLOQUEIO')),
+    CONSTRAINT "CK_Local_PacienteId" CHECK (
+        ("locTipo" = 'SATELITE' AND "locPacienteId" IS NOT NULL) OR
+        ("locTipo" IN ('CENTRAL','BLOQUEIO') AND "locPacienteId" IS NULL)
     )
 );
-GO
 
 -- Endereços do paciente: PRINCIPAL e ENTREGA (podem diferir).
-CREATE TABLE dbo.Endereco (
-    endId          INT IDENTITY(1,1) NOT NULL,
-    endPacienteId  INT               NOT NULL,
-    endTipo        VARCHAR(10)       NOT NULL,
-    endLogradouro  NVARCHAR(200)     NOT NULL,
-    endNumero      VARCHAR(20)       NULL,
-    endComplemento NVARCHAR(100)     NULL,
-    endBairro      NVARCHAR(100)     NULL,
-    endCidade      NVARCHAR(100)     NULL,
-    endUf          CHAR(2)           NULL,
-    endCep         VARCHAR(9)        NULL,
-    CONSTRAINT PK_Endereco          PRIMARY KEY (endId),
-    CONSTRAINT FK_Endereco_Paciente FOREIGN KEY (endPacienteId) REFERENCES dbo.Paciente(pacId),
-    CONSTRAINT CK_Endereco_Tipo     CHECK (endTipo IN ('PRINCIPAL','ENTREGA'))
+CREATE TABLE "Endereco" (
+    "endId"          INT GENERATED BY DEFAULT AS IDENTITY,
+    "endPacienteId"  INT              NOT NULL,
+    "endTipo"        VARCHAR(10)      NOT NULL,
+    "endLogradouro"  VARCHAR(200)     NOT NULL,
+    "endNumero"      VARCHAR(20)      NULL,
+    "endComplemento" VARCHAR(100)     NULL,
+    "endBairro"      VARCHAR(100)     NULL,
+    "endCidade"      VARCHAR(100)     NULL,
+    "endUf"          CHAR(2)          NULL,
+    "endCep"         VARCHAR(9)       NULL,
+    CONSTRAINT "PK_Endereco"          PRIMARY KEY ("endId"),
+    CONSTRAINT "FK_Endereco_Paciente" FOREIGN KEY ("endPacienteId") REFERENCES "Paciente"("pacId"),
+    CONSTRAINT "CK_Endereco_Tipo"     CHECK ("endTipo" IN ('PRINCIPAL','ENTREGA'))
 );
-GO
 
 -- Vínculo M:N Paciente <-> Usuário (Enfermeiro/Cuidador = "Técnico").
--- Período = turno/horário em que o profissional fica na casa do paciente.
-CREATE TABLE dbo.PacienteTecnico (
-    ptcId           INT IDENTITY(1,1) NOT NULL,
-    ptcPacienteId   INT               NOT NULL,
-    ptcUsuarioId    INT               NOT NULL,
-    ptcPeriodoInicio DATE             NULL,
-    ptcPeriodoFim   DATE              NULL,
-    ptcHorario      NVARCHAR(100)     NULL,   -- ex.: "Seg-Sex 08:00-17:00"
-    CONSTRAINT PK_PacienteTecnico          PRIMARY KEY (ptcId),
-    CONSTRAINT FK_PacienteTecnico_Paciente FOREIGN KEY (ptcPacienteId) REFERENCES dbo.Paciente(pacId),
-    CONSTRAINT FK_PacienteTecnico_Usuario  FOREIGN KEY (ptcUsuarioId)  REFERENCES dbo.Usuario(usuId),
-    CONSTRAINT UQ_PacienteTecnico          UNIQUE (ptcPacienteId, ptcUsuarioId)
+CREATE TABLE "PacienteTecnico" (
+    "ptcId"           INT GENERATED BY DEFAULT AS IDENTITY,
+    "ptcPacienteId"   INT              NOT NULL,
+    "ptcUsuarioId"    INT              NOT NULL,
+    "ptcPeriodoInicio" DATE            NULL,
+    "ptcPeriodoFim"   DATE             NULL,
+    "ptcHorario"      VARCHAR(100)     NULL,   -- ex.: "Seg-Sex 08:00-17:00"
+    CONSTRAINT "PK_PacienteTecnico"          PRIMARY KEY ("ptcId"),
+    CONSTRAINT "FK_PacienteTecnico_Paciente" FOREIGN KEY ("ptcPacienteId") REFERENCES "Paciente"("pacId"),
+    CONSTRAINT "FK_PacienteTecnico_Usuario"  FOREIGN KEY ("ptcUsuarioId")  REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "UQ_PacienteTecnico"          UNIQUE ("ptcPacienteId", "ptcUsuarioId")
 );
-GO
 
--- Receita: por período (início/fim) OU permanente (recPermanente = 1, datas NULL).
-CREATE TABLE dbo.Receita (
-    recId           INT IDENTITY(1,1) NOT NULL,
-    recPacienteId   INT               NOT NULL,
-    recData         DATE              NOT NULL CONSTRAINT DF_Receita_Data DEFAULT (CAST(SYSDATETIME() AS DATE)),
-    recPermanente   BIT               NOT NULL CONSTRAINT DF_Receita_Permanente DEFAULT (0),
-    recPeriodoInicio DATE             NULL,
-    recPeriodoFim   DATE              NULL,
-    recObservacao   NVARCHAR(500)     NULL,
-    recAtivo        BIT               NOT NULL CONSTRAINT DF_Receita_Ativo DEFAULT (1),
-    CONSTRAINT PK_Receita          PRIMARY KEY (recId),
-    CONSTRAINT FK_Receita_Paciente FOREIGN KEY (recPacienteId) REFERENCES dbo.Paciente(pacId),
+-- Receita: por período (início/fim) OU permanente (recPermanente = TRUE, datas NULL).
+CREATE TABLE "Receita" (
+    "recId"           INT GENERATED BY DEFAULT AS IDENTITY,
+    "recPacienteId"   INT              NOT NULL,
+    "recData"         DATE             NOT NULL DEFAULT CURRENT_DATE,
+    "recPermanente"   BOOLEAN          NOT NULL DEFAULT FALSE,
+    "recPeriodoInicio" DATE            NULL,
+    "recPeriodoFim"   DATE             NULL,
+    "recDescricao"    VARCHAR(500)     NULL,   -- descrição da prescrição
+    "recObservacao"   VARCHAR(500)     NULL,
+    "recAtivo"        BOOLEAN          NOT NULL DEFAULT TRUE,
+    "recUsuarioId"    INT              NULL,   -- usuário que lançou a prescrição
+    "recCriadoEm"     TIMESTAMP        NOT NULL DEFAULT now(),  -- inclusão (oculto)
+    CONSTRAINT "PK_Receita"          PRIMARY KEY ("recId"),
+    CONSTRAINT "FK_Receita_Paciente" FOREIGN KEY ("recPacienteId") REFERENCES "Paciente"("pacId"),
+    CONSTRAINT "FK_Receita_Usuario"  FOREIGN KEY ("recUsuarioId")  REFERENCES "Usuario"("usuId"),
     -- Permanente não tem período; com período exige ao menos a data de início.
-    CONSTRAINT CK_Receita_Periodo  CHECK (
-        (recPermanente = 1 AND recPeriodoInicio IS NULL AND recPeriodoFim IS NULL) OR
-        (recPermanente = 0 AND recPeriodoInicio IS NOT NULL)
+    CONSTRAINT "CK_Receita_Periodo"  CHECK (
+        ("recPermanente" = TRUE AND "recPeriodoInicio" IS NULL AND "recPeriodoFim" IS NULL) OR
+        ("recPermanente" = FALSE AND "recPeriodoInicio" IS NOT NULL)
     )
 );
-GO
 
--- (ReceitaItem é criada após Produto, mais abaixo, por depender de dbo.Produto.)
+-- (ReceitaItem é criada após Produto, mais abaixo, por depender de "Produto".)
 
 /* =============================================================================
    PRODUTOS E TABELAS DE APOIO
    ============================================================================= */
 
-CREATE TABLE dbo.Unidade (
-    uniId        INT IDENTITY(1,1) NOT NULL,
-    uniSigla     VARCHAR(10)       NOT NULL,
-    uniDescricao NVARCHAR(50)      NOT NULL,
-    CONSTRAINT PK_Unidade       PRIMARY KEY (uniId),
-    CONSTRAINT UQ_Unidade_Sigla UNIQUE (uniSigla)
+CREATE TABLE "Unidade" (
+    "uniId"        INT GENERATED BY DEFAULT AS IDENTITY,
+    "uniSigla"     VARCHAR(10)      NOT NULL,
+    "uniDescricao" VARCHAR(50)      NOT NULL,
+    "uniAtivo"     BOOLEAN          NOT NULL DEFAULT TRUE,
+    CONSTRAINT "PK_Unidade"       PRIMARY KEY ("uniId"),
+    CONSTRAINT "UQ_Unidade_Sigla" UNIQUE ("uniSigla")
 );
-GO
 
-CREATE TABLE dbo.Fabricante (
-    fabId   INT IDENTITY(1,1) NOT NULL,
-    fabNome NVARCHAR(150)     NOT NULL,
-    CONSTRAINT PK_Fabricante PRIMARY KEY (fabId)
+CREATE TABLE "Fabricante" (
+    "fabId"   INT GENERATED BY DEFAULT AS IDENTITY,
+    "fabNome" VARCHAR(150)     NOT NULL,
+    "fabAtivo" BOOLEAN         NOT NULL DEFAULT TRUE,
+    CONSTRAINT "PK_Fabricante" PRIMARY KEY ("fabId")
 );
-GO
 
-CREATE TABLE dbo.Grupo (
-    gruId   INT IDENTITY(1,1) NOT NULL,
-    gruNome NVARCHAR(100)     NOT NULL,
-    CONSTRAINT PK_Grupo PRIMARY KEY (gruId)
+-- Forma farmacêutica (comprimido, xarope, injetável...).
+CREATE TABLE "FormaFarmaceutica" (
+    "ffaId"   INT GENERATED BY DEFAULT AS IDENTITY,
+    "ffaNome" VARCHAR(100)     NOT NULL,
+    "ffaAtivo" BOOLEAN         NOT NULL DEFAULT TRUE,
+    CONSTRAINT "PK_FormaFarmaceutica" PRIMARY KEY ("ffaId")
 );
-GO
 
-CREATE TABLE dbo.Subgrupo (
-    sgrId      INT IDENTITY(1,1) NOT NULL,
-    sgrGrupoId INT               NOT NULL,
-    sgrNome    NVARCHAR(100)     NOT NULL,
-    CONSTRAINT PK_Subgrupo       PRIMARY KEY (sgrId),
-    CONSTRAINT FK_Subgrupo_Grupo FOREIGN KEY (sgrGrupoId) REFERENCES dbo.Grupo(gruId)
+-- Catálogo de princípios ativos (M:N com Produto via ProdutoPrincipio).
+CREATE TABLE "PrincipioAtivo" (
+    "priId"   INT GENERATED BY DEFAULT AS IDENTITY,
+    "priNome" VARCHAR(150)     NOT NULL,
+    "priAtivo" BOOLEAN         NOT NULL DEFAULT TRUE,
+    CONSTRAINT "PK_PrincipioAtivo" PRIMARY KEY ("priId")
 );
-GO
 
-CREATE TABLE dbo.Produto (
-    proId         INT IDENTITY(1,1) NOT NULL,
-    proNome       NVARCHAR(200)     NOT NULL,
-    proEan        VARCHAR(14)       NULL,   -- código de barras EAN/GTIN (scanner)
-    proUnidadeId  INT               NOT NULL,
-    proFabricanteId INT             NULL,
-    proSubgrupoId INT               NULL,
-    proTipo       VARCHAR(12)       NOT NULL,
-    proAtivo      BIT               NOT NULL CONSTRAINT DF_Produto_Ativo DEFAULT (1),
-    CONSTRAINT PK_Produto            PRIMARY KEY (proId),
-    CONSTRAINT FK_Produto_Unidade    FOREIGN KEY (proUnidadeId)    REFERENCES dbo.Unidade(uniId),
-    CONSTRAINT FK_Produto_Fabricante FOREIGN KEY (proFabricanteId) REFERENCES dbo.Fabricante(fabId),
-    CONSTRAINT FK_Produto_Subgrupo   FOREIGN KEY (proSubgrupoId)   REFERENCES dbo.Subgrupo(sgrId),
-    CONSTRAINT CK_Produto_Tipo       CHECK (proTipo IN ('MEDICAMENTO','MATERIAL'))
+CREATE TABLE "Grupo" (
+    "gruId"   INT GENERATED BY DEFAULT AS IDENTITY,
+    "gruNome" VARCHAR(100)     NOT NULL,
+    CONSTRAINT "PK_Grupo" PRIMARY KEY ("gruId")
 );
-GO
+
+CREATE TABLE "Subgrupo" (
+    "sgrId"      INT GENERATED BY DEFAULT AS IDENTITY,
+    "sgrGrupoId" INT              NOT NULL,
+    "sgrNome"    VARCHAR(100)     NOT NULL,
+    CONSTRAINT "PK_Subgrupo"       PRIMARY KEY ("sgrId"),
+    CONSTRAINT "FK_Subgrupo_Grupo" FOREIGN KEY ("sgrGrupoId") REFERENCES "Grupo"("gruId")
+);
+
+CREATE TABLE "Produto" (
+    "proId"         INT GENERATED BY DEFAULT AS IDENTITY,
+    "proNome"       VARCHAR(200)     NOT NULL,   -- nome comercial
+    "proEan"        VARCHAR(14)      NULL,   -- código de barras EAN/GTIN (scanner)
+    "proUnidadeId"  INT              NOT NULL,  -- unidade base
+    "proFabricanteId" INT            NULL,
+    "proSubgrupoId" INT              NULL,
+    "proGrupoId"    INT              NULL,
+    "proTipo"       VARCHAR(12)      NOT NULL,
+    "proAtivo"      BOOLEAN          NOT NULL DEFAULT TRUE,
+    "proFormaId"    INT              NULL,   -- forma farmacêutica
+    "proConcentracao" VARCHAR(60)    NULL,   -- ex.: "500 mg", "10 mg/mL"
+    "proUnidadeDosagemId" INT        NULL,   -- unidade da dosagem
+    "proUnidadeEntradaId" INT        NULL,   -- como compra (ex.: caixa)
+    "proUnidadeSaidaId"   INT        NULL,   -- como dispensa (ex.: comprimido)
+    "proFatorEntrada" NUMERIC(18,3)  NULL,   -- qtd de saída por 1 unidade de entrada
+    "proArmazenamento" VARCHAR(200)  NULL,
+    "proRefrigerado" BOOLEAN         NOT NULL DEFAULT FALSE,
+    CONSTRAINT "PK_Produto"            PRIMARY KEY ("proId"),
+    CONSTRAINT "FK_Produto_Unidade"    FOREIGN KEY ("proUnidadeId")    REFERENCES "Unidade"("uniId"),
+    CONSTRAINT "FK_Produto_Fabricante" FOREIGN KEY ("proFabricanteId") REFERENCES "Fabricante"("fabId"),
+    CONSTRAINT "FK_Produto_Subgrupo"   FOREIGN KEY ("proSubgrupoId")   REFERENCES "Subgrupo"("sgrId"),
+    CONSTRAINT "FK_Produto_Grupo"      FOREIGN KEY ("proGrupoId")      REFERENCES "Grupo"("gruId"),
+    CONSTRAINT "FK_Produto_Forma"      FOREIGN KEY ("proFormaId")      REFERENCES "FormaFarmaceutica"("ffaId"),
+    CONSTRAINT "FK_Produto_UniDosagem" FOREIGN KEY ("proUnidadeDosagemId") REFERENCES "Unidade"("uniId"),
+    CONSTRAINT "FK_Produto_UniEntrada" FOREIGN KEY ("proUnidadeEntradaId") REFERENCES "Unidade"("uniId"),
+    CONSTRAINT "FK_Produto_UniSaida"   FOREIGN KEY ("proUnidadeSaidaId")   REFERENCES "Unidade"("uniId"),
+    CONSTRAINT "CK_Produto_Tipo"       CHECK ("proTipo" IN ('MEDICAMENTO','MATERIAL'))
+);
 -- EAN único quando informado (permite múltiplos NULL).
-CREATE UNIQUE INDEX UQ_Produto_Ean ON dbo.Produto(proEan) WHERE proEan IS NOT NULL;
-GO
+CREATE UNIQUE INDEX "UQ_Produto_Ean" ON "Produto"("proEan") WHERE "proEan" IS NOT NULL;
 
-CREATE TABLE dbo.Lote (
-    lotId          INT IDENTITY(1,1) NOT NULL,
-    lotProdutoId   INT               NOT NULL,
-    lotNumero      NVARCHAR(50)      NOT NULL,
-    lotValidade    DATE              NOT NULL,
-    lotFornecedorId INT              NULL,
-    CONSTRAINT PK_Lote            PRIMARY KEY (lotId),
-    CONSTRAINT FK_Lote_Produto    FOREIGN KEY (lotProdutoId)    REFERENCES dbo.Produto(proId),
-    CONSTRAINT FK_Lote_Fornecedor FOREIGN KEY (lotFornecedorId) REFERENCES dbo.Fornecedor(forId),
-    CONSTRAINT UQ_Lote_ProdutoNumero UNIQUE (lotProdutoId, lotNumero)
+-- Vínculo M:N Produto <-> Princípio Ativo.
+CREATE TABLE "ProdutoPrincipio" (
+    "prpId"         INT GENERATED BY DEFAULT AS IDENTITY,
+    "prpProdutoId"  INT              NOT NULL,
+    "prpPrincipioId" INT             NOT NULL,
+    CONSTRAINT "PK_ProdutoPrincipio" PRIMARY KEY ("prpId"),
+    CONSTRAINT "FK_ProdPrin_Produto"   FOREIGN KEY ("prpProdutoId")   REFERENCES "Produto"("proId"),
+    CONSTRAINT "FK_ProdPrin_Principio" FOREIGN KEY ("prpPrincipioId") REFERENCES "PrincipioAtivo"("priId"),
+    CONSTRAINT "UQ_ProdutoPrincipio"   UNIQUE ("prpProdutoId", "prpPrincipioId")
 );
-GO
+
+CREATE TABLE "Lote" (
+    "lotId"          INT GENERATED BY DEFAULT AS IDENTITY,
+    "lotProdutoId"   INT              NOT NULL,
+    "lotNumero"      VARCHAR(50)      NOT NULL,
+    "lotValidade"    DATE             NOT NULL,
+    "lotFornecedorId" INT             NULL,
+    "lotCriadoEm"    TIMESTAMP        NOT NULL DEFAULT now(),  -- data de entrada
+    CONSTRAINT "PK_Lote"            PRIMARY KEY ("lotId"),
+    CONSTRAINT "FK_Lote_Produto"    FOREIGN KEY ("lotProdutoId")    REFERENCES "Produto"("proId"),
+    CONSTRAINT "FK_Lote_Fornecedor" FOREIGN KEY ("lotFornecedorId") REFERENCES "Fornecedor"("forId"),
+    CONSTRAINT "UQ_Lote_ProdutoNumero" UNIQUE ("lotProdutoId", "lotNumero")
+);
 
 -- Itens da receita (depende de Receita e Produto, já criados acima).
-CREATE TABLE dbo.ReceitaItem (
-    rciId         INT IDENTITY(1,1) NOT NULL,
-    rciReceitaId  INT               NOT NULL,
-    rciProdutoId  INT               NOT NULL,
-    rciDose       NVARCHAR(100)     NULL,   -- ex.: "500 mg"
-    rciFrequencia NVARCHAR(100)     NULL,   -- ex.: "8/8h"
-    rciPeriodo    NVARCHAR(100)     NULL,   -- ex.: "por 7 dias"
-    CONSTRAINT PK_ReceitaItem         PRIMARY KEY (rciId),
-    CONSTRAINT FK_ReceitaItem_Receita FOREIGN KEY (rciReceitaId) REFERENCES dbo.Receita(recId),
-    CONSTRAINT FK_ReceitaItem_Produto FOREIGN KEY (rciProdutoId) REFERENCES dbo.Produto(proId)
+CREATE TABLE "ReceitaItem" (
+    "rciId"         INT GENERATED BY DEFAULT AS IDENTITY,
+    "rciReceitaId"  INT              NOT NULL,
+    "rciProdutoId"  INT              NOT NULL,
+    "rciDose"       VARCHAR(100)     NULL,   -- dosagem do paciente (ex.: "500")
+    "rciUnidadeId"  INT              NULL,   -- unidade da dosagem (FK Unidade)
+    "rciModoAdministracao" VARCHAR(100) NULL,-- ex.: "Via oral"
+    "rciFrequencia" VARCHAR(100)     NULL,   -- período de administração (ex.: "8/8h")
+    "rciPeriodo"    VARCHAR(100)     NULL,   -- ex.: "por 7 dias"
+    "rciConsumoDiario" NUMERIC(18,3) NULL,   -- qtd/dia (base do estoque mínimo sugerido)
+    "rciOrientacoes" VARCHAR(300)    NULL,   -- orientações de administração
+    CONSTRAINT "PK_ReceitaItem"         PRIMARY KEY ("rciId"),
+    CONSTRAINT "FK_ReceitaItem_Receita" FOREIGN KEY ("rciReceitaId") REFERENCES "Receita"("recId"),
+    CONSTRAINT "FK_ReceitaItem_Produto" FOREIGN KEY ("rciProdutoId") REFERENCES "Produto"("proId"),
+    CONSTRAINT "FK_ReceitaItem_Unidade" FOREIGN KEY ("rciUnidadeId") REFERENCES "Unidade"("uniId")
 );
-GO
 
 /* =============================================================================
    ESTOQUE E MOVIMENTAÇÃO
    ============================================================================= */
 
 -- Saldo materializado por (Local, Lote): leitura rápida no dashboard e scanner.
-CREATE TABLE dbo.EstoqueSaldo (
-    estId         INT IDENTITY(1,1) NOT NULL,
-    estLocalId    INT               NOT NULL,
-    estLoteId     INT               NOT NULL,
-    estQuantidade DECIMAL(18,3)     NOT NULL CONSTRAINT DF_EstoqueSaldo_Qtde DEFAULT (0),
-    CONSTRAINT PK_EstoqueSaldo       PRIMARY KEY (estId),
-    CONSTRAINT FK_EstoqueSaldo_Local FOREIGN KEY (estLocalId) REFERENCES dbo.[Local](locId),
-    CONSTRAINT FK_EstoqueSaldo_Lote  FOREIGN KEY (estLoteId)  REFERENCES dbo.Lote(lotId),
-    CONSTRAINT UQ_EstoqueSaldo       UNIQUE (estLocalId, estLoteId),
-    CONSTRAINT CK_EstoqueSaldo_Qtde  CHECK (estQuantidade >= 0)
+CREATE TABLE "EstoqueSaldo" (
+    "estId"         INT GENERATED BY DEFAULT AS IDENTITY,
+    "estLocalId"    INT              NOT NULL,
+    "estLoteId"     INT              NOT NULL,
+    "estQuantidade" NUMERIC(18,3)    NOT NULL DEFAULT 0,
+    CONSTRAINT "PK_EstoqueSaldo"       PRIMARY KEY ("estId"),
+    CONSTRAINT "FK_EstoqueSaldo_Local" FOREIGN KEY ("estLocalId") REFERENCES "Local"("locId"),
+    CONSTRAINT "FK_EstoqueSaldo_Lote"  FOREIGN KEY ("estLoteId")  REFERENCES "Lote"("lotId"),
+    CONSTRAINT "UQ_EstoqueSaldo"       UNIQUE ("estLocalId", "estLoteId"),
+    CONSTRAINT "CK_EstoqueSaldo_Qtde"  CHECK ("estQuantidade" >= 0)
 );
-GO
 
 -- Livro-razão imutável de toda movimentação (auditoria / rastreabilidade p/ recall).
-CREATE TABLE dbo.Movimentacao (
-    movId           INT IDENTITY(1,1) NOT NULL,
-    movTipo         VARCHAR(15)       NOT NULL,
-    movLoteId       INT               NOT NULL,
-    movOrigemLocalId  INT             NULL,
-    movDestinoLocalId INT             NULL,
-    movQuantidade   DECIMAL(18,3)     NOT NULL,
-    movUsuarioId    INT               NOT NULL,
-    movDataHora     DATETIME2(0)      NOT NULL CONSTRAINT DF_Movimentacao_DataHora DEFAULT (SYSDATETIME()),
-    movObs          NVARCHAR(500)     NULL,
-    movRequisicaoId INT               NULL,   -- vincula a movimentação a uma Requisição (FK adicionada após Requisicao)
-    CONSTRAINT PK_Movimentacao         PRIMARY KEY (movId),
-    CONSTRAINT FK_Movimentacao_Lote    FOREIGN KEY (movLoteId)         REFERENCES dbo.Lote(lotId),
-    CONSTRAINT FK_Movimentacao_Origem  FOREIGN KEY (movOrigemLocalId)  REFERENCES dbo.[Local](locId),
-    CONSTRAINT FK_Movimentacao_Destino FOREIGN KEY (movDestinoLocalId) REFERENCES dbo.[Local](locId),
-    CONSTRAINT FK_Movimentacao_Usuario FOREIGN KEY (movUsuarioId)      REFERENCES dbo.Usuario(usuId),
-    CONSTRAINT CK_Movimentacao_Tipo    CHECK (movTipo IN ('ENTRADA','SAIDA','TRANSFERENCIA','BAIXA','AJUSTE')),
-    CONSTRAINT CK_Movimentacao_Qtde    CHECK (movQuantidade > 0)
+CREATE TABLE "Movimentacao" (
+    "movId"           INT GENERATED BY DEFAULT AS IDENTITY,
+    "movTipo"         VARCHAR(15)      NOT NULL,
+    "movLoteId"       INT              NOT NULL,
+    "movOrigemLocalId"  INT            NULL,
+    "movDestinoLocalId" INT            NULL,
+    "movQuantidade"   NUMERIC(18,3)    NOT NULL,
+    "movUsuarioId"    INT              NOT NULL,
+    "movDataHora"     TIMESTAMP        NOT NULL DEFAULT now(),
+    "movObs"          VARCHAR(500)     NULL,
+    "movRequisicaoId" INT              NULL,   -- vincula a uma Requisição (FK adicionada após Requisicao)
+    CONSTRAINT "PK_Movimentacao"         PRIMARY KEY ("movId"),
+    CONSTRAINT "FK_Movimentacao_Lote"    FOREIGN KEY ("movLoteId")         REFERENCES "Lote"("lotId"),
+    CONSTRAINT "FK_Movimentacao_Origem"  FOREIGN KEY ("movOrigemLocalId")  REFERENCES "Local"("locId"),
+    CONSTRAINT "FK_Movimentacao_Destino" FOREIGN KEY ("movDestinoLocalId") REFERENCES "Local"("locId"),
+    CONSTRAINT "FK_Movimentacao_Usuario" FOREIGN KEY ("movUsuarioId")      REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "CK_Movimentacao_Tipo"    CHECK ("movTipo" IN ('ENTRADA','SAIDA','TRANSFERENCIA','BAIXA','AJUSTE','PERDA','BLOQUEIO')),
+    CONSTRAINT "CK_Movimentacao_Qtde"    CHECK ("movQuantidade" > 0)
 );
-GO
+
+-- Perda de dosagem na casa do paciente (lançada pelo enfermeiro). Dá baixa FEFO (movTipo PERDA).
+CREATE TABLE "Perda" (
+    "perId"         INT GENERATED BY DEFAULT AS IDENTITY,
+    "perPacienteId" INT              NOT NULL,
+    "perProdutoId"  INT              NOT NULL,
+    "perQuantidade" NUMERIC(18,3)    NOT NULL,
+    "perMotivo"     VARCHAR(300)     NULL,
+    "perData"       DATE             NOT NULL DEFAULT CURRENT_DATE,
+    "perUsuarioId"  INT              NULL,
+    "perCriadoEm"   TIMESTAMP        NOT NULL DEFAULT now(),
+    CONSTRAINT "PK_Perda" PRIMARY KEY ("perId"),
+    CONSTRAINT "FK_Perda_Paciente" FOREIGN KEY ("perPacienteId") REFERENCES "Paciente"("pacId"),
+    CONSTRAINT "FK_Perda_Produto"  FOREIGN KEY ("perProdutoId")  REFERENCES "Produto"("proId"),
+    CONSTRAINT "FK_Perda_Usuario"  FOREIGN KEY ("perUsuarioId")  REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "CK_Perda_Qtde"     CHECK ("perQuantidade" > 0)
+);
+
+/* =============================================================================
+   KIT periódico do paciente — gera requisição agendada a cada N dias
+   ============================================================================= */
+
+CREATE TABLE "Kit" (
+    "kitId"            INT GENERATED BY DEFAULT AS IDENTITY,
+    "kitPacienteId"    INT              NOT NULL,
+    "kitNome"          VARCHAR(150)     NOT NULL,
+    "kitIntervaloDias" INT              NOT NULL,
+    "kitProximaData"   DATE             NOT NULL,
+    "kitUltimaGeracao" DATE             NULL,
+    "kitAtivo"         BOOLEAN          NOT NULL DEFAULT TRUE,
+    "kitUsuarioId"     INT              NULL,
+    "kitCriadoEm"      TIMESTAMP        NOT NULL DEFAULT now(),
+    CONSTRAINT "PK_Kit"          PRIMARY KEY ("kitId"),
+    CONSTRAINT "FK_Kit_Paciente" FOREIGN KEY ("kitPacienteId") REFERENCES "Paciente"("pacId"),
+    CONSTRAINT "FK_Kit_Usuario"  FOREIGN KEY ("kitUsuarioId")  REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "CK_Kit_Intervalo" CHECK ("kitIntervaloDias" > 0)
+);
+
+CREATE TABLE "KitItem" (
+    "kiiId"         INT GENERATED BY DEFAULT AS IDENTITY,
+    "kiiKitId"      INT              NOT NULL,
+    "kiiProdutoId"  INT              NOT NULL,
+    "kiiQuantidade" NUMERIC(18,3)    NOT NULL,
+    CONSTRAINT "PK_KitItem"         PRIMARY KEY ("kiiId"),
+    CONSTRAINT "FK_KitItem_Kit"     FOREIGN KEY ("kiiKitId")     REFERENCES "Kit"("kitId") ON DELETE CASCADE,
+    CONSTRAINT "FK_KitItem_Produto" FOREIGN KEY ("kiiProdutoId") REFERENCES "Produto"("proId"),
+    CONSTRAINT "CK_KitItem_Qtde"    CHECK ("kiiQuantidade" > 0)
+);
 
 /* =============================================================================
    COMPRA (Fornecedor -> Central) — fluxo opcional, sugerido
    ============================================================================= */
 
-CREATE TABLE dbo.PedidoCompra (
-    pcoId          INT IDENTITY(1,1) NOT NULL,
-    pcoFornecedorId INT              NOT NULL,
-    pcoData        DATE              NOT NULL CONSTRAINT DF_PedidoCompra_Data DEFAULT (CAST(SYSDATETIME() AS DATE)),
-    pcoStatus      VARCHAR(12)       NOT NULL CONSTRAINT DF_PedidoCompra_Status DEFAULT ('ABERTO'),
-    pcoUsuarioId   INT               NOT NULL,
-    CONSTRAINT PK_PedidoCompra            PRIMARY KEY (pcoId),
-    CONSTRAINT FK_PedidoCompra_Fornecedor FOREIGN KEY (pcoFornecedorId) REFERENCES dbo.Fornecedor(forId),
-    CONSTRAINT FK_PedidoCompra_Usuario    FOREIGN KEY (pcoUsuarioId)    REFERENCES dbo.Usuario(usuId),
-    CONSTRAINT CK_PedidoCompra_Status     CHECK (pcoStatus IN ('ABERTO','RECEBIDO','CANCELADO'))
+CREATE TABLE "PedidoCompra" (
+    "pcoId"          INT GENERATED BY DEFAULT AS IDENTITY,
+    "pcoFornecedorId" INT             NOT NULL,
+    "pcoData"        DATE             NOT NULL DEFAULT CURRENT_DATE,
+    "pcoStatus"      VARCHAR(12)      NOT NULL DEFAULT 'ABERTO',
+    "pcoUsuarioId"   INT              NOT NULL,
+    CONSTRAINT "PK_PedidoCompra"            PRIMARY KEY ("pcoId"),
+    CONSTRAINT "FK_PedidoCompra_Fornecedor" FOREIGN KEY ("pcoFornecedorId") REFERENCES "Fornecedor"("forId"),
+    CONSTRAINT "FK_PedidoCompra_Usuario"    FOREIGN KEY ("pcoUsuarioId")    REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "CK_PedidoCompra_Status"     CHECK ("pcoStatus" IN ('ABERTO','RECEBIDO','CANCELADO'))
 );
-GO
 
-CREATE TABLE dbo.PedidoCompraItem (
-    pciId           INT IDENTITY(1,1) NOT NULL,
-    pciPedidoCompraId INT             NOT NULL,
-    pciProdutoId    INT               NOT NULL,
-    pciQuantidade   DECIMAL(18,3)     NOT NULL,
-    pciValor        DECIMAL(18,2)     NULL,
-    CONSTRAINT PK_PedidoCompraItem         PRIMARY KEY (pciId),
-    CONSTRAINT FK_PedidoCompraItem_Pedido  FOREIGN KEY (pciPedidoCompraId) REFERENCES dbo.PedidoCompra(pcoId),
-    CONSTRAINT FK_PedidoCompraItem_Produto FOREIGN KEY (pciProdutoId)      REFERENCES dbo.Produto(proId),
-    CONSTRAINT CK_PedidoCompraItem_Qtde    CHECK (pciQuantidade > 0)
+CREATE TABLE "PedidoCompraItem" (
+    "pciId"           INT GENERATED BY DEFAULT AS IDENTITY,
+    "pciPedidoCompraId" INT            NOT NULL,
+    "pciProdutoId"    INT              NOT NULL,
+    "pciQuantidade"   NUMERIC(18,3)    NOT NULL,
+    "pciValor"        NUMERIC(18,2)    NULL,
+    CONSTRAINT "PK_PedidoCompraItem"         PRIMARY KEY ("pciId"),
+    CONSTRAINT "FK_PedidoCompraItem_Pedido"  FOREIGN KEY ("pciPedidoCompraId") REFERENCES "PedidoCompra"("pcoId"),
+    CONSTRAINT "FK_PedidoCompraItem_Produto" FOREIGN KEY ("pciProdutoId")      REFERENCES "Produto"("proId"),
+    CONSTRAINT "CK_PedidoCompraItem_Qtde"    CHECK ("pciQuantidade" > 0)
 );
-GO
 
 /* =============================================================================
    REQUISIÇÃO (Central -> Casa do Paciente) — com máquina de estados
    PEDIDO -> ENVIADO -> ENTREGUE -> CONFIRMADO | CONFIRMADO_COM_FALTA | RECUSADO
    ============================================================================= */
 
-CREATE TABLE dbo.Requisicao (
-    reqId          INT IDENTITY(1,1) NOT NULL,
-    reqLocalDestinoId INT            NOT NULL,   -- Local SATELITE (casa do paciente)
-    reqPacienteId  INT               NOT NULL,
-    reqStatus      VARCHAR(22)       NOT NULL CONSTRAINT DF_Requisicao_Status DEFAULT ('PEDIDO'),
-    reqNivelUrgencia VARCHAR(12)     NOT NULL CONSTRAINT DF_Requisicao_Urgencia DEFAULT ('PADRAO'),
-    reqUsuarioSolicitanteId INT      NOT NULL,
-    reqDataSolicitacao DATETIME2(0)  NOT NULL CONSTRAINT DF_Requisicao_DataSolic DEFAULT (SYSDATETIME()),
-    reqDataEnvio   DATETIME2(0)      NULL,
-    reqDataEntrega DATETIME2(0)      NULL,
-    CONSTRAINT PK_Requisicao             PRIMARY KEY (reqId),
-    CONSTRAINT FK_Requisicao_LocalDestino FOREIGN KEY (reqLocalDestinoId)       REFERENCES dbo.[Local](locId),
-    CONSTRAINT FK_Requisicao_Paciente     FOREIGN KEY (reqPacienteId)           REFERENCES dbo.Paciente(pacId),
-    CONSTRAINT FK_Requisicao_Solicitante  FOREIGN KEY (reqUsuarioSolicitanteId) REFERENCES dbo.Usuario(usuId),
-    CONSTRAINT CK_Requisicao_Status   CHECK (reqStatus IN
-        ('PEDIDO','ENVIADO','ENTREGUE','CONFIRMADO','CONFIRMADO_COM_FALTA','RECUSADO')),
-    CONSTRAINT CK_Requisicao_Urgencia CHECK (reqNivelUrgencia IN ('PADRAO','RAPIDO','EMERGENCIA'))
+CREATE TABLE "Requisicao" (
+    "reqId"          INT GENERATED BY DEFAULT AS IDENTITY,
+    "reqLocalDestinoId" INT           NOT NULL,   -- Local SATELITE (casa do paciente)
+    "reqPacienteId"  INT              NOT NULL,
+    "reqStatus"      VARCHAR(22)      NOT NULL DEFAULT 'PEDIDO',
+    "reqNivelUrgencia" VARCHAR(12)    NOT NULL DEFAULT 'PADRAO',
+    "reqCoberturaDias" INT NULL,   -- dias que o envio precisa cobrir; NULL = sem exigência
+    "reqUsuarioSolicitanteId" INT     NOT NULL,
+    "reqDataSolicitacao" TIMESTAMP    NOT NULL DEFAULT now(),
+    "reqDataEnvio"   TIMESTAMP        NULL,
+    "reqDataEntrega" TIMESTAMP        NULL,
+    CONSTRAINT "PK_Requisicao"             PRIMARY KEY ("reqId"),
+    CONSTRAINT "FK_Requisicao_LocalDestino" FOREIGN KEY ("reqLocalDestinoId")       REFERENCES "Local"("locId"),
+    CONSTRAINT "FK_Requisicao_Paciente"     FOREIGN KEY ("reqPacienteId")           REFERENCES "Paciente"("pacId"),
+    CONSTRAINT "FK_Requisicao_Solicitante"  FOREIGN KEY ("reqUsuarioSolicitanteId") REFERENCES "Usuario"("usuId"),
+    CONSTRAINT "CK_Requisicao_Status"   CHECK ("reqStatus" IN
+        ('PEDIDO','SEPARADO','ENVIADO','ENTREGUE','CONFIRMADO','CONFIRMADO_COM_FALTA','RECUSADO')),
+    CONSTRAINT "CK_Requisicao_Urgencia" CHECK ("reqNivelUrgencia" IN ('PADRAO','RAPIDO','EMERGENCIA'))
 );
-GO
 
--- Item POR PRODUTO: o enfermeiro pede produto+quantidade; a farmácia escolhe os
--- lotes por FEFO no envio. Os lotes efetivamente movidos ficam em Movimentacao
--- (movRequisicaoId). rqiQtdeAtendida captura o que foi enviado (falta = solic - atend).
-CREATE TABLE dbo.RequisicaoItem (
-    rqiId            INT IDENTITY(1,1) NOT NULL,
-    rqiRequisicaoId  INT               NOT NULL,
-    rqiProdutoId     INT               NOT NULL,
-    rqiQtdeSolicitada DECIMAL(18,3)    NOT NULL,
-    rqiQtdeAtendida  DECIMAL(18,3)     NOT NULL CONSTRAINT DF_RequisicaoItem_Atendida DEFAULT (0),
-    -- Falta = solicitado - atendido (coluna calculada e persistida).
-    rqiFalta AS (rqiQtdeSolicitada - rqiQtdeAtendida) PERSISTED,
-    CONSTRAINT PK_RequisicaoItem            PRIMARY KEY (rqiId),
-    CONSTRAINT FK_RequisicaoItem_Requisicao FOREIGN KEY (rqiRequisicaoId) REFERENCES dbo.Requisicao(reqId),
-    CONSTRAINT FK_RequisicaoItem_Produto    FOREIGN KEY (rqiProdutoId)    REFERENCES dbo.Produto(proId),
-    CONSTRAINT CK_RequisicaoItem_Qtde       CHECK (rqiQtdeSolicitada > 0 AND rqiQtdeAtendida >= 0)
+-- Item POR PRODUTO. Modelo "em trânsito" com 3 quantidades:
+--   solicitada (enfermeiro) -> enviada (farmácia separa/FEFO) -> recebida (enfermeiro confere).
+-- O estoque só entra na Casa no recebimento. Lotes movidos ficam em Movimentacao (movRequisicaoId).
+CREATE TABLE "RequisicaoItem" (
+    "rqiId"            INT GENERATED BY DEFAULT AS IDENTITY,
+    "rqiRequisicaoId"  INT              NOT NULL,
+    "rqiProdutoId"     INT              NOT NULL,
+    "rqiQtdeSolicitada" NUMERIC(18,3)   NOT NULL,
+    "rqiQtdeEnviada"   NUMERIC(18,3)    NOT NULL DEFAULT 0,
+    "rqiQtdeRecebida"  NUMERIC(18,3)    NOT NULL DEFAULT 0,
+    -- Falta para o paciente = solicitado - recebido (coluna calculada e persistida).
+    "rqiFalta" NUMERIC(18,3) GENERATED ALWAYS AS ("rqiQtdeSolicitada" - "rqiQtdeRecebida") STORED,
+    CONSTRAINT "PK_RequisicaoItem"            PRIMARY KEY ("rqiId"),
+    CONSTRAINT "FK_RequisicaoItem_Requisicao" FOREIGN KEY ("rqiRequisicaoId") REFERENCES "Requisicao"("reqId"),
+    CONSTRAINT "FK_RequisicaoItem_Produto"    FOREIGN KEY ("rqiProdutoId")    REFERENCES "Produto"("proId"),
+    CONSTRAINT "CK_RequisicaoItem_Qtde"       CHECK ("rqiQtdeSolicitada" > 0 AND "rqiQtdeEnviada" >= 0 AND "rqiQtdeRecebida" >= 0)
 );
-GO
 
 -- FK de Movimentacao -> Requisicao (criada agora que a tabela Requisicao já existe).
-ALTER TABLE dbo.Movimentacao
-    ADD CONSTRAINT FK_Movimentacao_Requisicao
-    FOREIGN KEY (movRequisicaoId) REFERENCES dbo.Requisicao(reqId);
-GO
+ALTER TABLE "Movimentacao"
+    ADD CONSTRAINT "FK_Movimentacao_Requisicao"
+    FOREIGN KEY ("movRequisicaoId") REFERENCES "Requisicao"("reqId");
 
 /* =============================================================================
    ALERTAS (para a Coordenação) — ex.: requisição confirmada com falta
-   Notificação em tempo real (WebSocket) entra na Fase 5.
    ============================================================================= */
 
-CREATE TABLE dbo.Alerta (
-    aleId           INT IDENTITY(1,1) NOT NULL,
-    aleTipo         VARCHAR(30)       NOT NULL,   -- ex.: 'CONFIRMADO_COM_FALTA','VALIDADE_PROXIMA'
-    aleRequisicaoId INT               NULL,
-    aleMensagem     NVARCHAR(500)     NOT NULL,
-    aleLido         BIT               NOT NULL CONSTRAINT DF_Alerta_Lido DEFAULT (0),
-    aleDataHora     DATETIME2(0)      NOT NULL CONSTRAINT DF_Alerta_DataHora DEFAULT (SYSDATETIME()),
-    aleDestinoPerfil VARCHAR(20)      NOT NULL CONSTRAINT DF_Alerta_Destino DEFAULT ('ADMINISTRADOR'),
-    CONSTRAINT PK_Alerta             PRIMARY KEY (aleId),
-    CONSTRAINT FK_Alerta_Requisicao  FOREIGN KEY (aleRequisicaoId) REFERENCES dbo.Requisicao(reqId),
-    CONSTRAINT CK_Alerta_Destino     CHECK (aleDestinoPerfil IN ('ADMINISTRADOR','FARMACEUTICO','ENFERMEIRO'))
+CREATE TABLE "Alerta" (
+    "aleId"           INT GENERATED BY DEFAULT AS IDENTITY,
+    "aleTipo"         VARCHAR(30)      NOT NULL,   -- ex.: 'CONFIRMADO_COM_FALTA','VALIDADE_PROXIMA'
+    "aleRequisicaoId" INT              NULL,
+    "aleMensagem"     VARCHAR(500)     NOT NULL,
+    "aleLido"         BOOLEAN          NOT NULL DEFAULT FALSE,
+    "aleDataHora"     TIMESTAMP        NOT NULL DEFAULT now(),
+    "aleDestinoPerfil" VARCHAR(20)     NOT NULL DEFAULT 'ADMINISTRADOR',
+    CONSTRAINT "PK_Alerta"             PRIMARY KEY ("aleId"),
+    CONSTRAINT "FK_Alerta_Requisicao"  FOREIGN KEY ("aleRequisicaoId") REFERENCES "Requisicao"("reqId"),
+    CONSTRAINT "CK_Alerta_Destino"     CHECK ("aleDestinoPerfil" IN ('ADMINISTRADOR','FARMACEUTICO','ENFERMEIRO'))
 );
-GO
 
 /* =============================================================================
    ÍNDICES DE APOIO (consultas frequentes)
    ============================================================================= */
-CREATE INDEX IX_Local_Paciente          ON dbo.[Local](locPacienteId);
-CREATE INDEX IX_Endereco_Paciente       ON dbo.Endereco(endPacienteId);
-CREATE INDEX IX_Lote_Produto            ON dbo.Lote(lotProdutoId);
-CREATE INDEX IX_Lote_Validade           ON dbo.Lote(lotValidade);          -- FEFO (Fase 2)
-CREATE INDEX IX_EstoqueSaldo_Local      ON dbo.EstoqueSaldo(estLocalId);
-CREATE INDEX IX_Movimentacao_Lote       ON dbo.Movimentacao(movLoteId);
-CREATE INDEX IX_Movimentacao_DataHora   ON dbo.Movimentacao(movDataHora);
-CREATE INDEX IX_Requisicao_Status       ON dbo.Requisicao(reqStatus);
-CREATE INDEX IX_Requisicao_Paciente     ON dbo.Requisicao(reqPacienteId);
-CREATE INDEX IX_Alerta_LidoDestino      ON dbo.Alerta(aleLido, aleDestinoPerfil);
-GO
+CREATE INDEX "IX_Local_Paciente"          ON "Local"("locPacienteId");
+CREATE INDEX "IX_Endereco_Paciente"       ON "Endereco"("endPacienteId");
+CREATE INDEX "IX_Lote_Produto"            ON "Lote"("lotProdutoId");
+CREATE INDEX "IX_Lote_Validade"           ON "Lote"("lotValidade");          -- FEFO (Fase 2)
+CREATE INDEX "IX_EstoqueSaldo_Local"      ON "EstoqueSaldo"("estLocalId");
+CREATE INDEX "IX_Movimentacao_Lote"       ON "Movimentacao"("movLoteId");
+CREATE INDEX "IX_Movimentacao_DataHora"   ON "Movimentacao"("movDataHora");
+CREATE INDEX "IX_Requisicao_Status"       ON "Requisicao"("reqStatus");
+CREATE INDEX "IX_Requisicao_Paciente"     ON "Requisicao"("reqPacienteId");
+CREATE INDEX "IX_Alerta_LidoDestino"      ON "Alerta"("aleLido", "aleDestinoPerfil");
 
 /* =============================================================================
    SEED MÍNIMO
    ============================================================================= */
 
 -- Usuário Administrador inicial.
--- ATENÇÃO: substituir usuSenhaHash por um hash bcrypt real gerado pelo backend.
+-- ATENÇÃO: substituir usuSenhaHash por um hash bcrypt real gerado pelo backend (seed.py).
 -- Placeholder abaixo corresponde à senha "admin123" (TROCAR EM PRODUÇÃO).
-INSERT INTO dbo.Usuario (usuNome, usuEmail, usuSenhaHash, usuPerfil)
-VALUES (N'Administrador', N'admin@homecare.local',
+INSERT INTO "Usuario" ("usuNome", "usuEmail", "usuSenhaHash", "usuPerfil")
+VALUES ('Administrador', 'admin@homecare.local',
         '$2b$12$REPLACE_ME_COM_HASH_BCRYPT_REAL_xxxxxxxxxxxxxxxxxxxxxxx', 'ADMINISTRADOR');
 
 -- Farmácia Central (Local raiz do estoque).
-INSERT INTO dbo.[Local] (locNome, locTipo, locPacienteId)
-VALUES (N'Farmácia Central', 'CENTRAL', NULL);
+INSERT INTO "Local" ("locNome", "locTipo", "locPacienteId")
+VALUES ('Farmácia Central', 'CENTRAL', NULL);
+
+INSERT INTO "Local" ("locNome", "locTipo", "locPacienteId")
+VALUES ('Quarentena', 'BLOQUEIO', NULL);
 
 -- Unidades de medida básicas.
-INSERT INTO dbo.Unidade (uniSigla, uniDescricao) VALUES
-    ('UN',  N'Unidade'),
-    ('CX',  N'Caixa'),
-    ('AMP', N'Ampola'),
-    ('FR',  N'Frasco'),
-    ('CP',  N'Comprimido'),
-    ('ML',  N'Mililitro'),
-    ('MG',  N'Miligrama'),
-    ('G',   N'Grama');
-GO
-
-PRINT 'Schema HomeCare criado com sucesso.';
-GO
+INSERT INTO "Unidade" ("uniSigla", "uniDescricao") VALUES
+    ('UN',  'Unidade'),
+    ('CX',  'Caixa'),
+    ('AMP', 'Ampola'),
+    ('FR',  'Frasco'),
+    ('CP',  'Comprimido'),
+    ('ML',  'Mililitro'),
+    ('MG',  'Miligrama'),
+    ('G',   'Grama');

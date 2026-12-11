@@ -8,11 +8,10 @@ from sqlalchemy.orm import Session, declarative_base, sessionmaker
 from .config import settings
 
 # A engine é "lazy": só abre conexão quando a primeira query roda.
-# Assim a aplicação importa normalmente mesmo sem um SQL Server disponível.
+# Assim a aplicação importa normalmente mesmo sem um PostgreSQL disponível.
 engine = create_engine(
     settings.database_url,
-    pool_pre_ping=True,     # valida a conexão antes de usar (evita conexões mortas)
-    fast_executemany=True,  # acelera inserts em lote no driver SQL Server
+    pool_pre_ping=True,  # valida a conexão antes de usar (evita conexões mortas)
 )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)

@@ -14,9 +14,12 @@ from schemas.estoque import (
     AjusteIn,
     AlertaValidadeOut,
     EntradaIn,
+    LoteVencidoOut,
     MovimentacaoOut,
+    QuarentenaIn,
     SaidaFefoIn,
     SaldoItemOut,
+    SaldoQuarentenaOut,
     TransferenciaFefoIn,
     TransferenciaLoteIn,
 )
@@ -37,13 +40,8 @@ def _commit_ou_erro(db: Session):
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
 
 
-# --------------------------------------------------------------------------- #
-# Consultas
-# --------------------------------------------------------------------------- #
-@router.get("/saldo/{local_id}", response_model=list[SaldoItemOut],
-            dependencies=[Depends(get_current_user)])
-def saldo(local_id: int, db: Session = Depends(get_db)):
-    linhas = estoque_service.saldo_por_local(db, local_id)
+def _montar_saldo(linhas) -> list[SaldoItemOut]:
+    """Converte as tuplas (saldo, lote, produto) do serviço em SaldoItemOut."""
     return [
         SaldoItemOut(
             localId=s.estLocalId, loteId=lote.lotId, loteNumero=lote.lotNumero,
@@ -52,6 +50,15 @@ def saldo(local_id: int, db: Session = Depends(get_db)):
         )
         for s, lote, prod in linhas
     ]
+
+
+# --------------------------------------------------------------------------- #
+# Consultas
+# --------------------------------------------------------------------------- #
+@router.get("/saldo/{local_id}", response_model=list[SaldoItemOut],
+            dependencies=[Depends(get_current_user)])
+def saldo(local_id: int, db: Session = Depends(get_db)):
+    return _montar_saldo(estoque_service.saldo_por_local(db, local_id))
 
 
 @router.get("/alertas-validade", response_model=list[AlertaValidadeOut],
@@ -147,12 +154,12 @@ def transferencia_fefo(dados: TransferenciaFefoIn, db: Session = Depends(get_db)
                        usuario: Usuario = Depends(get_current_user)):
     """Transferência por produto — o sistema escolhe os lotes por FEFO."""
     try:
-        movs, _ = estoque_service.saida_fefo(
+        movs = estoque_service.saida_fefo(
             db, produto_id=dados.produto_id, local_origem_id=dados.local_origem_id,
             quantidade=dados.quantidade, usuario_id=usuario.usuId,
             tipo=TipoMovimentacao.TRANSFERENCIA, local_destino_id=dados.local_destino_id,
             obs=dados.obs,
-        )
+        ).movimentacoes
     except EstoqueError as e:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
@@ -168,11 +175,11 @@ def saida_fefo(dados: SaidaFefoIn, db: Session = Depends(get_db),
                usuario: Usuario = Depends(get_current_user)):
     """Saída por produto priorizando a validade mais próxima (FEFO)."""
     try:
-        movs, _ = estoque_service.saida_fefo(
+        movs = estoque_service.saida_fefo(
             db, produto_id=dados.produto_id, local_origem_id=dados.local_origem_id,
             quantidade=dados.quantidade, usuario_id=usuario.usuId,
             tipo=TipoMovimentacao.SAIDA, obs=dados.obs,
-        )
+        ).movimentacoes
     except EstoqueError as e:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
@@ -180,3 +187,64 @@ def saida_fefo(dados: SaidaFefoIn, db: Session = Depends(get_db),
     for m in movs:
         db.refresh(m)
     return movs
+
+
+# --------------------------------------------------------------------------- #
+# Quarentena de lote vencido
+# --------------------------------------------------------------------------- #
+@router.get("/vencidos", response_model=list[LoteVencidoOut],
+            dependencies=[Depends(get_current_user)])
+def vencidos(local_id: int, db: Session = Depends(get_db)):
+    """Lotes vencidos que ainda têm saldo no local informado."""
+    hoje = date.today()
+    return [
+        LoteVencidoOut(
+            loteId=lote.lotId, loteNumero=lote.lotNumero, validade=lote.lotValidade,
+            produtoId=prod.proId, produtoNome=prod.proNome,
+            quantidade=float(s.estQuantidade), diasVencido=(hoje - lote.lotValidade).days,
+        )
+        for s, lote, prod in estoque_service.lotes_vencidos_no_local(db, local_id)
+    ]
+
+
+@router.post("/quarentena", response_model=list[MovimentacaoOut],
+             status_code=status.HTTP_201_CREATED, dependencies=[Depends(_pode_operar)])
+def bloquear(dados: QuarentenaIn, db: Session = Depends(get_db),
+             usuario: Usuario = Depends(get_current_user)):
+    """Confirma a retirada física de lotes vencidos e os move para a quarentena."""
+    movs = []
+    try:
+        for item in dados.itens:
+            movs.append(estoque_service.enviar_para_quarentena(
+                db, local_origem_id=dados.local_origem_id, lote_id=item.lote_id,
+                quantidade=item.quantidade, usuario_id=usuario.usuId, obs=dados.obs,
+            ))
+    except EstoqueError as e:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e))
+    _commit_ou_erro(db)
+    for m in movs:
+        db.refresh(m)
+    return movs
+
+
+@router.get("/quarentena", response_model=list[SaldoQuarentenaOut],
+            dependencies=[Depends(_pode_operar)])
+def saldo_quarentena(db: Session = Depends(get_db)):
+    """Saldo em quarentena COM procedência — é o relatório de descarte.
+
+    A procedência não é enfeite: é o que justifica a quarentena ser um Local
+    global em vez de um status de lote. Sem ela, o relatório não diz de qual
+    farmácia ou de qual casa o material bloqueado saiu.
+    """
+    quarentena = estoque_service.local_quarentena(db)
+    procedencias = estoque_service.procedencia_da_quarentena(db, quarentena.locId)
+    return [
+        SaldoQuarentenaOut(
+            localId=s.estLocalId, loteId=lote.lotId, loteNumero=lote.lotNumero,
+            validade=lote.lotValidade, produtoId=prod.proId, produtoNome=prod.proNome,
+            quantidade=float(s.estQuantidade),
+            procedencia=procedencias.get(lote.lotId, []),
+        )
+        for s, lote, prod in estoque_service.saldo_por_local(db, quarentena.locId)
+    ]

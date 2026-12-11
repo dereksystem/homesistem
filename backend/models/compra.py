@@ -11,7 +11,7 @@ class PedidoCompra(Base):
 
     pcoId = Column(Integer, primary_key=True, autoincrement=True)
     pcoFornecedorId = Column(Integer, ForeignKey("Fornecedor.forId"), nullable=False)
-    pcoData = Column(Date, server_default=text("CAST(SYSDATETIME() AS DATE)"))
+    pcoData = Column(Date, server_default=text("CURRENT_DATE"))
     pcoStatus = Column(String(12), nullable=False, default="ABERTO")  # ABERTO|RECEBIDO|CANCELADO
     pcoUsuarioId = Column(Integer, ForeignKey("Usuario.usuId"), nullable=False)
 

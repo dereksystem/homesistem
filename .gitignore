@@ -16,9 +16,19 @@ dist/
 .vite/
 *.local
 
+# ===== Certificados TLS locais (chave privada NUNCA versionar) =====
+frontend/certs/
+Iniciar/tools/mkcert.exe
+
+# ===== Design / Referência (não versionar por enquanto) =====
+Novo_estilo/
+
 # ===== Ferramentas / OS =====
 .claude/
 .vscode/
 .idea/
 Thumbs.db
 .DS_Store
+
+# CA local do mkcert (gerada por Iniciar/gerar-certificado.bat, especifica da maquina)
+frontend/public/rootCA.pem

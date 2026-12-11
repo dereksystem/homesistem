@@ -13,5 +13,5 @@ class Alerta(Base):
     aleRequisicaoId = Column(Integer, ForeignKey("Requisicao.reqId"), nullable=True)
     aleMensagem = Column(String(500), nullable=False)
     aleLido = Column(Boolean, nullable=False, default=False)
-    aleDataHora = Column(DateTime, server_default=func.sysdatetime())
+    aleDataHora = Column(DateTime, server_default=func.now())
     aleDestinoPerfil = Column(String(20), nullable=False, default="ADMINISTRADOR")

@@ -1,0 +1,20 @@
+HomeCare Manager - Inicializacao
+================================
+
+iniciar.bat  -> Sobe o ambiente de desenvolvimento:
+                - Backend  (FastAPI/uvicorn) em http://localhost:8000  (docs em /docs)
+                - Frontend (React/Vite)      em http://localhost:5173
+                Na primeira vez instala as dependencias do frontend (npm install)
+                e abre o navegador automaticamente.
+
+parar.bat    -> Encerra os servicos que estiverem usando as portas 8000 e 5173.
+
+Pre-requisitos (instalados uma vez):
+  - Python 3.11+ com as dependencias do backend:
+        cd backend
+        pip install -r requirements.txt
+  - Node 18+ (npm)
+  - SQL Server ativo (instancia configurada em backend\.env)
+
+Observacao: cada servico abre em sua propria janela. Para encerrar,
+feche as janelas "HomeCare Backend" e "HomeCare Frontend" ou rode parar.bat.

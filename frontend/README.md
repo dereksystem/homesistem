@@ -1,7 +1,14 @@
-# HomeCare Manager — Frontend (PWA)
+# HomeCare Manager — Frontend
 
-App web responsivo (mobile-first) em **React + Vite + Tailwind**, com scanner de
-código de barras pela câmera. Fase 3 do projeto.
+App **React + Vite + Tailwind** (PWA), com dois ambientes no mesmo código:
+**app mobile do enfermeiro** (centrado no paciente) e **painel administrativo desktop**.
+Ícones `lucide-react`, scanner por câmera `html5-qrcode`.
+
+**Design system por tokens:** cores em variáveis CSS (`src/index.css`) mapeadas no
+`tailwind.config.js` (`bg`, `panel`, `accent`, `dim`, `danger`…), **tema claro/escuro**
+(atributo `data-theme` no `<html>`, hook `src/theme.js`, persistido em `homecare_theme`),
+fontes **Public Sans + JetBrains Mono**. Componentes reutilizáveis em `components/ui.jsx`
+(PageHeader, Btn, Card, Input, Select, Badge…). A paleta `brand` antiga ainda existe (legado).
 
 ## Requisitos
 
@@ -12,78 +19,89 @@ código de barras pela câmera. Fase 3 do projeto.
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev        # http://localhost:5173  (proxy /api -> :8000, inclusive WebSocket)
+npm run dev:https  # idem em HTTPS (câmera do celular pela rede)
+npm run build      # build de produção (dist/)
 ```
 
-O Vite faz proxy de `/api` para o backend (`http://localhost:8000`), então **suba
-o backend antes** (`cd ../backend && uvicorn main:app --reload`).
+> Suba o backend antes. A câmera do scanner exige contexto seguro (`localhost` ou `https://`).
 
-Build de produção:
+## Login
 
-```bash
-npm run build    # gera dist/
-npm run preview  # serve o build localmente
-```
+`Login` por **ID do usuário** (ou e-mail), com **ver senha** (olho) e **"manter conectado"**.
+O token vai para localStorage (lembrar) ou sessionStorage (`auth/tokenStore.js`). O `AuthContext`
+valida em `/me` e expõe `perfil`, `ambiente` e `modulos`. Ao logar, o paciente ativo é zerado
+(o app do enfermeiro sempre começa na seleção de paciente).
+
+## Dois ambientes (ramifica pelo perfil após o login)
+
+### Enfermeiro (mobile, centrado no paciente) — `src/pages/enfermeiro/`
+- **Seleção de paciente** (`SelecionarPaciente`) — auto se houver só um vínculo;
+  contexto em `patient/PatientContext`.
+- **Home** (`HomePaciente`) — card hero + pedidos abertos + alertas de estoque baixo (`/resumo`).
+- **Drawer (bottom sheet)** (`EnfermeiroLayout`): Administrar medicamento (scanner + histórico) ·
+  **Registrar perda** · Estoque do paciente · Cadastro de receita · Pedido (**busca por nome/
+  código de barras** ou scanner · **receber item a item** · histórico) · Alertas · Perfil.
+- **Receber** (`ReceberPedido`): confere a quantidade recebida de cada item — total,
+  parcial (faltantes) ou recusa (sempre gera alerta).
+
+### Administrativo (desktop) — `src/pages/admin/`
+Shell em app web (`DesktopLayout`: top bar com marca + tema + **menu de usuário** (`UserMenu`) e
+header com breadcrumb clicável), com **navegação alternável** entre **menu lateral** (`Sidebar`,
+seções recolhíveis — só a da tela atual abre) e **barra no topo** (`TopbarNav`, com menus suspensos);
+a escolha persiste em `homecare_layout` (`layoutMode.js`). Itens vêm de uma **fonte única**
+(`src/menu.js`), **filtrados pelos módulos do Grupo de Acesso**. Apoios da navegação: **busca Ctrl+K**
+(`CommandPalette` — abre por atalho ou pelos campos de busca via evento `homecare:cmdk`) e **sino de
+notificações** (`NotificationsBell`). Os alertas têm **fonte única** (`AlertsContext`): uma só conexão
+WebSocket compartilhada pelo sino e pelo Dashboard. **Responsivo:** em telas pequenas (< `lg`) a
+sidebar vira um **drawer** aberto por um botão hambúrguer na titlebar (fecha ao navegar/tocar fora),
+o header e a titlebar se compactam, e tabelas largas rolam horizontalmente dentro do próprio card
+(filtros e cabeçalho seguem fixos) — acessível em celular/tablet. Menu:
+- **Início** (`Dashboard`) — KPIs clicáveis + **alertas ao vivo (WebSocket)**.
+- **Painel** (`Kanban`) — **Monitor de Requisições em tela cheia** (sem sidebar, só botão
+  "Voltar para o Início"): banner de emergências + colunas Abertas/Em trânsito/Entregues;
+  **Separar** (slideover FEFO) → **Liberar envio**.
+- **Cadastro de paciente** (`cadastros/PacienteForm` + grid em `CadastroPacientes`) — **6 abas**:
+  Principal (dados + endereço) · Enfermeiro (vínculos + **Escala/calendário** por regime,
+  `EscalaEnfermeiro`) · Prescrição (`PrescricaoPaciente`: multi-medicamento, arquivar, criar
+  solicitação) · **Kit** (`KitPaciente`: itens + período semanal/quinzenal/mensal/personalizado;
+  gera requisição agendada, com "gerar agora") · Envios (`EnviosPaciente`) · Perdas (`PerdasPaciente`).
+  Dentro de **Cadastros** há a subseção recolhível **Estoque** com: **Produtos** (`CadastroProdutos` =
+  grid paginado/busca/filtros → `ProdutoForm` com abas Principal + Estoque do medicamento `ProdutoEstoque` +
+  Perdas `ProdutoPerdas` (filtros período/paciente + impressão) + Movimentação `ProdutoMovimentacao`
+  (extrato do livro-razão: filtros período/tipo, resumo por tipo, nº da requisição + impressão)) e os
+  catálogos de apoio **Unidade/Forma/Fabricante/Grupo/Sub grupo** (`CadastroEstoqueApoio`), cada um
+  abrindo sua própria página.
+- **Demais cadastros** — fornecedores, usuários.
+- **Estoque · Operação** — entrada com XML, entrada manual, saldo e validade.
+- **Compras** — pedidos de compra. **Relatórios** — requisições, entregas, movimentações.
+- **Configurações** (`pages/admin/config/`) — Grupos de acesso e Log de atividades.
 
 ## Estrutura
 
 ```
 frontend/
-├── index.html
-├── vite.config.js          # proxy /api -> backend; porta 5173
-├── tailwind.config.js
-├── public/
-│   ├── manifest.webmanifest # PWA (instalável)
-│   ├── sw.js                # service worker (cache do shell)
-│   └── icons/               # ícones 192/512
+├── vite.config.js            # proxy /api -> backend (ws: true); porta 5173
+├── tailwind.config.js        # tokens (var CSS) + darkMode + fontes + animações
+├── public/                   # manifest PWA, service worker, ícones
 └── src/
-    ├── main.jsx            # bootstrap + registro do SW (em prod)
-    ├── App.jsx             # rotas (react-router)
-    ├── api/client.js       # axios + injeção do JWT + logout no 401
-    ├── auth/AuthContext.jsx# login, /me, sessão (localStorage)
-    ├── components/         # Layout (nav inferior), ProtectedRoute
-    └── pages/              # Login, Home, Scanner, Pedidos, Perfil
+    ├── main.jsx              # bootstrap + AuthProvider + PatientProvider
+    ├── App.jsx               # rotas (ramifica admin/enfermeiro; /painel em tela cheia)
+    ├── index.css             # tokens claro/escuro (var CSS), .mono/.num, keyframes
+    ├── theme.js              # hook useTheme (data-theme + localStorage)
+    ├── api/client.js         # axios + JWT (tokenStore) + logout no 401
+    ├── auth/AuthContext.jsx  # login(lembrar), /me (perfil, modulos), sessão
+    ├── auth/tokenStore.js    # token em local/sessionStorage ("manter conectado")
+    ├── patient/PatientContext.jsx   # paciente ativo da sessão
+    ├── menu.js               # fonte única das áreas de navegação (sidebar/topbar/Ctrl+K)
+    ├── layoutMode.js         # hook do modo de navegação (sidebar | topbar), persistido
+    ├── components/           # DesktopLayout, Sidebar, TopbarNav, CommandPalette (Ctrl+K),
+    │                         #   NotificationsBell, EnfermeiroLayout, ScannerModal,
+    │                         #   ProtectedRoute, ui.jsx (kit de UI)
+    └── pages/                # Login, enfermeiro/*, admin/*, admin/cadastros/*, admin/config/*
 ```
 
-## Scanner
+## PWA
 
-`src/pages/Scanner.jsx` usa **html5-qrcode** (EAN-13/8, UPC, Code-128/39).
-Fluxo: bipa o código → `GET /produtos/por-ean/{ean}` → `GET /lotes?produto_id=`
-→ mostra nome, EAN e lotes com validade (destaque **FEFO** no primeiro lote,
-amarelo se vence em ≤30 dias, vermelho se vencido).
-
-Há **busca manual** por EAN (fallback para desktop sem câmera e para testes).
-
-> A câmera exige contexto seguro: funciona em `localhost` e em `https://`.
-> Para usar no **celular pela rede**, rode em HTTPS:
-> ```bash
-> npm run dev:https   # serve em https://<ip-da-maquina>:5173 (certificado autoassinado)
-> ```
-> Aceite o aviso de certificado no navegador do celular; a câmera passa a ser liberada.
-
-## Pedidos / Requisições (Fase 4)
-
-`src/pages/Pedidos.jsx`: carrinho do enfermeiro. Cria requisição (paciente +
-urgência + itens adicionados **manualmente ou via scanner** — `components/ScannerModal.jsx`),
-lista as requisições com status coloridos e os botões do ciclo de vida
-(Enviar → Recebi → Confirmar/Recusar) consumindo `/requisicoes`.
-
-## Dois ambientes (mesmo app)
-
-Após o login, o app ramifica pelo **ambiente** (derivado do perfil):
-- **ENFERMEIRO** → shell mobile (Início, Scanner, Pedidos, Perfil).
-- **ADMINISTRADOR/FARMACEUTICO** → painel desktop (`components/DesktopLayout.jsx`)
-  com sidebar e as telas em `src/pages/admin/`:
-  - **Dashboard** — cards (farmácia, casas, em trânsito, pacientes…) + **alertas ao vivo (WebSocket)**.
-  - **Kanban** — requisições por status; botão *Separar e enviar (FEFO)* na coluna Novos.
-  - **Importar NF-e** — drag-and-drop do XML.
-  - **Compras** — Pedido de Compra (criar / receber / cancelar).
-  - **Estoque** — saldo por local + alertas de validade.
-
-O Dashboard abre um WebSocket em `/api/v1/ws/alertas?token=…` (proxy precisa de `ws: true`)
-e recebe alertas de **emergência** e **confirmado com falta** em tempo real.
-
-## Escopo
-
-Fases 3–5 completas: PWA do enfermeiro (scanner + pedidos) e painel administrativo
-desktop (dashboard, kanban, importar XML, compras, estoque) com alertas em tempo real.
+`public/manifest.webmanifest` + `public/sw.js` tornam o app instalável. O service worker
+é registrado só em produção.
